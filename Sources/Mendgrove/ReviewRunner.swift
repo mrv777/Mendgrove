@@ -14,7 +14,7 @@ import MendgroveCore
         guard let preferences = UserDefaults(suiteName: "MendgroveReview-\(UUID())") else {
             fatalError("An isolated settings domain is required for sample rendering.")
         }
-        return Session(repo: Repository(directory: directory), preferences: preferences)
+        return Session(repo:Repository(directory:directory),preferences:preferences,previewOnly:CommandLine.arguments.contains("--preview"))
     }
 
     /// Keep only color, geometry and image data from the rendered bitmap.
@@ -120,6 +120,26 @@ import MendgroveCore
                         }
                     case "first": app.present(.start([]))
                     case "person": app.present(.person(app.person))
+                    case "pair":
+                        let sample = Samples.family()
+                        var people = Array(sample.library.active.prefix(2))
+                        people[0].name = "Cameron Riley Pérez-Johansson"
+                        people[1].name = "Parker González de la Cruz"
+                        people[1].relationship = "Partner"
+                        let owners = Set(people.map(\.id))
+                        let records = sample.library.records.filter { owners.contains($0.personID) }
+                        app.state = LoadedLibrary(library:Library(people:people,records:records),demoData:sample.demoData)
+                        app.navigate(.family)
+                    case "extended":
+                        var household = app.library
+                        for (offset,label) in ["Grandparent","Son","Daughter","Sibling","Cousin"].enumerated() {
+                            household.people.append(Person("Sample Member \(offset + 1)",relationship:label,color:offset+1))
+                        }
+                        app.state = LoadedLibrary(library:household,demoData:app.state.demoData)
+                        app.navigate(.family)
+                    case "newmember": app.present(.person(Person(relationship:"",color:2)))
+                    case "shared": app.openFamilyCalendar()
+                    case "profiles": break
                     case "medication": app.new(.medication)
                     case "search": app.present(.search)
                     case "report": app.present(.report(false))
@@ -180,7 +200,9 @@ import MendgroveCore
                 let settingsDesk = AskController()
                 if name == "missing" { settingsDesk.appleIssue = "Turn on Apple Intelligence in System Settings, or choose another model." }
                 let context = Group {
-                    if name == "options" || name == "missing" {
+                    if name == "profiles" {
+                        ProfileMenu(isPresented:.constant(true))
+                    } else if name == "options" || name == "missing" {
                         AskSettings(desk:settingsDesk)
                             .environment(\.previewModelStatus,name == "missing" ? .missing:.ready)
                     } else if name == "sleep" {
@@ -201,7 +223,7 @@ import MendgroveCore
                     args.contains("--peek-right") ? CGPoint(x:0.98,y:0.28) :
                     args.contains("--peek") ? CGPoint(x:0.48,y:0.33) : nil
                 let view = NSHostingView(rootView: context.environment(\.chartProbe,probe))
-                let size = (app.showSheet || name == "options" || name == "missing") ? view.fittingSize : CGSize(width:width,height:height)
+                let size = (app.showSheet || name == "profiles" || name == "options" || name == "missing") ? view.fittingSize : CGSize(width:width,height:height)
                 view.frame = CGRect(origin:.zero,size:size)
                 window.setContentSize(size)
                 window.contentView = view

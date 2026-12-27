@@ -4,12 +4,14 @@ import MendgroveCore
 
 enum AppBuild {
     static let current = AppRelease(
-        version: Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2.1",
-        build: Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "4"
-    ) ?? AppRelease(version:"1.2.1",build:"4")!
+        version: Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2.2",
+        build: Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "5"
+    ) ?? AppRelease(version:"1.2.2",build:"5")!
     static let identifier = Bundle.main.bundleIdentifier ?? "app.mendgrove.familyhealth"
+    static let previewOnly = identifier == "app.mendgrove.familyhealth.preview"
+    static let name = previewOnly ? "Mendgrove Preview" : "Mendgrove"
     static var description: String {
-        "Mendgrove \(current.label) · Apple silicon · \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        "\(name) \(current.label) · Apple silicon · \(ProcessInfo.processInfo.operatingSystemVersionString)"
     }
 }
 
@@ -44,9 +46,9 @@ struct AboutPanel:View {
                         .help(app.panels.count > 1 ? "Back":"Close").padding(14)
                 }
             BrandIcon(size:98).shadow(color:.black.opacity(0.12),radius:8,y:3).padding(.top,-57)
-            Text("Mendgrove").font(.rounded(32,.bold)).tracking(-0.6).foregroundStyle(Palette.ink)
+            Text(AppBuild.name).font(.rounded(32,.bold)).tracking(-0.6).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Your family’s health records, together on this Mac.")
+            Text(app.previewOnly ? "Fictional profiles · Changes disappear when you quit." : "Your family’s health records, together on this Mac.")
                 .foregroundStyle(Palette.text).padding(.top,5)
             HStack(spacing:6) {
                 Text("Version \(AppBuild.current.label)  ·  Apple silicon").font(.system(size:12,weight:.medium)).textSelection(.enabled)
@@ -79,13 +81,13 @@ struct ChangesPanel:View {
     @Environment(Session.self) private var app
     var body:some View {
         VStack(spacing:0) {
-            PanelHeader(title:"What’s new",context:"Mendgrove \(AppBuild.current.version)  ·  Records and backups")
+            PanelHeader(title:"What’s new",context:"Mendgrove \(AppBuild.current.version)  ·  People and records")
             ScrollView {
                 VStack(alignment:.leading,spacing:20) {
-                    feature(.home,"A summary for each person","Choose a profile to see up to three highlights from that person’s records. Dates, readings and appointments come from saved entries.")
-                    feature(.watch,"Clearer daily averages","Watch data marks days with conflicting values and leaves them out of the average. Open the readings to check the source.")
-                    feature(.assistant,"Keep a page selected","When you ask about one page, Write keeps that page selected. Review the excerpts before sending them to a local server.")
-                    feature(.storage,"Verified originals","Backup and restore now compare the contents of each original file with its saved fingerprint.")
+                    feature(.home,"Go straight to a source","Select a highlight in Health summary to open its record, lab report or chart. Choose Sources to see the details together.")
+                    feature(.family,"Choose a person","Click a card in Family for that person’s overview. You can add someone with just their name and relationship.")
+                    feature(.documents,"Keep your place","Switch profiles in the sidebar while browsing documents, measurements or lab results. The same section opens for the new person.")
+                    feature(.planner,"See everyone’s plans","Open Family calendar from the agenda. Choose who an appointment or task is for as you add it.")
                 }.padding(24)
             }.frame(height:385)
             PanelFooter(cancel:app.panels.count > 1 ? "Back" : "Done") {

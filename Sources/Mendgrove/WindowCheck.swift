@@ -123,6 +123,49 @@ import MendgroveCore
             chooser.performActionForItem(at:2)
             try await pause(300)
             try ensure(session.person.id == child && session.index.records.allSatisfy { $0.personID == child },"Unexpected profile")
+            try ensure(session.selectedPage == .watch,"Switching profiles lost the current collection")
+            try runCommand("Family")
+            try await pause(240)
+            session.openFamilyCalendar()
+            try await pause(240)
+            guard let other = session.state.family.upcoming.first(where:{ $0.personID != child }) else {
+                throw LibraryError.invalid("Expected another family member’s plan")
+            }
+            session.show(other)
+            try await pause(460)
+            try ensure(session.person.id == other.personID && session.calendarView.scope == .family &&
+                       main.attachedSheet != nil,"Shared agenda failed to follow the selected record")
+            session.dismiss()
+            try await pause(480)
+            try ensure(session.selectedPage == .planner && session.calendarView.scope == .family,"Family calendar was lost")
+            let chosenDate = session.now.addingTimeInterval(5*86400)
+            session.calendarView.day = chosenDate
+            try await pause(170)
+            mainMenuUpdate()
+            guard let more = menuItem("More Records")?.submenu else { throw LibraryError.invalid("No File records submenu") }
+            more.delegate?.menuNeedsUpdate?(more); more.update()
+            guard let owners = more.items.first(where:{ $0.title == Kind.appointment.label })?.submenu else {
+                throw LibraryError.invalid("Missing appointment profile menu")
+            }
+            owners.delegate?.menuNeedsUpdate?(owners); owners.update()
+            let owner = ProfileChoice(session.library.people[2])
+            guard let item = owners.items.firstIndex(where:{ $0.title == owner.title && $0.isEnabled }) else {
+                throw LibraryError.invalid("Missing appointment profile")
+            }
+            owners.performActionForItem(at:item)
+            try await pause(490)
+            guard case .edit(let plan) = session.panels.last?.value else { throw LibraryError.invalid("No appointment sheet") }
+            try ensure(plan.personID == child && Day.key(plan.date) == Day.key(chosenDate) && plan.kind == .appointment,
+                       "File menu ignored the chosen profile or day")
+            session.dismiss()
+            try await pause(490)
+            try ensure(session.calendarView.day == chosenDate && session.isFamilyCalendar,"New plan lost shared date")
+            print("Passed File menu · family appointment owner and selected date")
+            session.switchProfile(other.personID)
+            try await pause(290)
+            try ensure(session.person.id == other.personID && session.calendarView.scope == .person,"Personal calendar was not reset")
+            session.switchProfile(child)
+            try await pause(290)
             try runCommand("New Note…")
             try await pause(450)
             guard case .edit(var note) = session.panels.last?.value else { throw LibraryError.invalid("Record sheet did not open") }
@@ -155,10 +198,10 @@ import MendgroveCore
             try runCommand("Health details")
             try await pause(450)
             try ensure(session.drafts.visits[child]?.questions == draft.questions,"Visit questions lost when checking a source")
-            try runCommand("Assistant")
+            try runCommand("Ask Mendgrove")
             try await pause(410)
             try ensure(session.selectedPage == .assistant,"Assistant shortcut did not navigate")
-            try ensure(menuItem("Assistant")?.keyEquivalent == "j","Check the Assistant shortcut")
+            try ensure(menuItem("Ask Mendgrove")?.keyEquivalent == "j","Check the Assistant shortcut")
             session.ask("What’s coming up on my calendar?",submit:true)
             try await pause(720)
             try save("ask",content)

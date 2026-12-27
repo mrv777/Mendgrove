@@ -32,18 +32,36 @@ extension SectionPage {
     }
 }
 
+/// A menu needs a name and stable identity. Leave profile photos and
+/// health details out of the snapshot compared on each window update.
+struct ProfileChoice: Identifiable, Equatable {
+    let id:UUID
+    let title:String
+    init(_ person:Person) {
+        id = person.id
+        let role = person.relationship.trim
+        title = role.isEmpty ? person.name : person.name + "  ·  " + role
+    }
+}
+
+extension Session {
+    var profileChoices:[ProfileChoice] { library.active.map(ProfileChoice.init) }
+}
+
 struct CommandStatus: Equatable {
     let disabled:Bool
     let sample:Bool
     let trash:Bool
-    let active:[Person]
+    let active:[ProfileChoice]
+    let familyCalendar:Bool
     let page:SectionPage
     let person:UUID
     @MainActor init(_ app:Session) {
         disabled = app.commandsDisabled
         sample = app.isSample
         trash = !app.index.trash.isEmpty
-        active = app.library.active
+        active = app.profileChoices
+        familyCalendar = app.isFamilyCalendar
         page = app.selectedPage
         person = app.person.id
     }
@@ -63,7 +81,7 @@ struct MendgroveCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing:.appInfo) {
-            Button("About Mendgrove") { show { app.present(.about) } }.disabled(status.disabled)
+            Button("About " + AppBuild.name) { show { app.present(.about) } }.disabled(status.disabled)
             Button("Check for Updates…") { show { app.present(.updates) } }.disabled(status.disabled)
         }
         CommandGroup(replacing:.appSettings) {
@@ -71,7 +89,7 @@ struct MendgroveCommands: Commands {
                 .disabled(status.disabled)
         }
         CommandGroup(before:.windowArrangement) {
-            Button("Show Mendgrove") { openWindow(id:"main") }.keyboardShortcut("1",modifiers:[.option,.command])
+            Button("Show " + AppBuild.name) { openWindow(id:"main") }.keyboardShortcut("1",modifiers:[.option,.command])
             Divider()
         }
         CommandGroup(replacing:.newItem) {
@@ -83,17 +101,17 @@ struct MendgroveCommands: Commands {
                 Button("New Visit…") { show { app.new(.visit) } }
                 Menu("More Records") {
                     ForEach(Kind.allCases.filter { ![.note,.measurement,.visit,.document].contains($0) }) { kind in
-                        Button { show { app.new(kind) } } label: { Label(kind.label+"…",systemImage:kind.symbol) }
+                        recordItem(kind)
                     }
                 }
                 Button("New Family Member…") { show { app.newPerson() } }.keyboardShortcut("n",modifiers:[.command,.shift])
                 Divider()
-                Button("Import…") { show { app.chooseFiles() } }.keyboardShortcut("i")
-                Button("Import CT Study…") { show { app.chooseStudy() } }
-                Button("Paste Scan or Photo") { show { CaptureReader.paste(app) } }.keyboardShortcut("v",modifiers:[.command,.shift])
+                Button("Import…") { show { app.chooseFiles() } }.keyboardShortcut("i").disabled(app.previewOnly)
+                Button("Import CT Study…") { show { app.chooseStudy() } }.disabled(app.previewOnly)
+                Button("Paste Scan or Photo") { show { CaptureReader.paste(app) } }.keyboardShortcut("v",modifiers:[.command,.shift]).disabled(app.previewOnly)
                 Divider()
                 Button("Export Library…") { show { app.present(.backup) } }.disabled(status.sample)
-                Button("Restore Library…") { show { app.present(.restore(nil)) } }
+                Button("Restore Library…") { show { app.present(.restore(nil)) } }.disabled(app.previewOnly)
             }.disabled(status.disabled)
         }
         CommandGroup(after:.textEditing) {
@@ -104,13 +122,14 @@ struct MendgroveCommands: Commands {
             Group {
                 ForEach(SectionPage.primary) { page in pageItem(page) }
                 Divider()
-                ForEach(SectionPage.tools) { page in pageItem(page) }
+                ForEach(SectionPage.records) { page in pageItem(page) }
+                Divider()
+                ForEach(SectionPage.care) { page in pageItem(page) }
                 if status.trash { pageItem(.trash) }
                 Divider()
                 Menu("Switch Profile") {
                     ForEach(status.active) { person in
-                        let suffix = person.relationship.trim.isEmpty ? "" : "  ·  " + person.relationship
-                        Toggle(person.name + suffix,isOn:Binding(get:{ status.person == person.id },set:{ _ in
+                        Toggle(person.title,isOn:Binding(get:{ status.person == person.id },set:{ _ in
                             show { app.switchProfile(person.id) }
                         }))
                     }
@@ -128,6 +147,18 @@ struct MendgroveCommands: Commands {
                 Button("Watch Import Guide") { show { app.present(.watchHelp) } }
                 Button("What’s New") { show { app.present(.changes) } }
             }.disabled(status.disabled)
+        }
+    }
+
+    @ViewBuilder private func recordItem(_ kind:Kind) -> some View {
+        if kind.isPlanned && status.familyCalendar {
+            Menu {
+                PlanOwners(profiles:status.active) { owner in
+                    show { app.addPlan(kind,for:owner) }
+                }
+            } label: { Label(kind.label,systemImage:kind.symbol) }
+        } else {
+            Button { show { app.addFromMenu(kind) } } label: { Label(kind.label+"…",systemImage:kind.symbol) }
         }
     }
 

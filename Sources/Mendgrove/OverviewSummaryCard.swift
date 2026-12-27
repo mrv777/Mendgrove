@@ -27,24 +27,29 @@ struct OverviewSummaryCard: View {
     }
 
     var body: some View {
-        HStack(alignment:.top,spacing:13) {
-            mark
-            VStack(alignment:.leading,spacing:7) {
-                HStack(spacing:10) {
-                    Text("Health summary").font(.rounded(16.5,.bold)).foregroundStyle(Palette.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    status
-                    Spacer(minLength:3)
-                    sourcesButton
-                    menu
+        let summary = current
+        VStack(alignment:.leading,spacing:6) {
+            HStack(spacing:9) {
+                mark
+                Text("Health summary").font(.rounded(16.5,.bold)).foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                status
+                Spacer(minLength:3)
+                sourcesButton
+                menu
+            }
+            VStack(spacing:expanded ? 5 : 0) {
+                ForEach(summary.lines) { line in
+                    if let record = app.index.byID[line.id], record.personID == input.owner {
+                        SummarySourceRow(line:line,record:record,expanded:expanded)
+                    }
                 }
-                Text(verbatim:SummaryTypography.grouped(current.text)).font(.system(size:15)).foregroundStyle(Palette.ink)
-                    .lineSpacing(3).wrapText().textSelection(.enabled)
-                    .frame(maxWidth:.infinity,alignment:.leading)
-                if expanded { sourceList }
+            }
+            if expanded && summary.usedAI {
+                Text("Apple Intelligence can miss details. Check the original records.").smallLabel().wrapText()
             }
         }
-        .padding(.horizontal,18).padding(.vertical,14)
+        .padding(.horizontal,18).padding(.vertical,13)
         .frame(maxWidth:.infinity,alignment:.leading)
         .background {
             RoundedRectangle(cornerRadius:Palette.radius,style:.continuous).fill(Palette.panel)
@@ -66,11 +71,11 @@ struct OverviewSummaryCard: View {
     }
     private var mark: some View {
         Image(systemName:current.usedAI || busy ? "sparkles":"text.alignleft")
-            .font(.system(size:17.5,weight:.semibold))
+            .font(.system(size:13.5,weight:.semibold))
             .foregroundStyle(LinearGradient(colors:[Palette.indigo,Palette.mint],startPoint:.topLeading,endPoint:.bottomTrailing))
-            .frame(width:35,height:35)
+            .frame(width:25,height:25)
             .background(LinearGradient(colors:[Palette.indigo.opacity(0.12),Palette.mint.opacity(0.12)],startPoint:.topLeading,endPoint:.bottomTrailing),
-                        in:RoundedRectangle(cornerRadius:11,style:.continuous))
+                        in:RoundedRectangle(cornerRadius:7,style:.continuous))
             .accessibilityHidden(true)
     }
     private var status: some View {
@@ -133,6 +138,7 @@ struct OverviewSummaryCard: View {
             }
             Toggle("Automatic AI Summaries",isOn:Binding(get:{assistant.automatic},set:{assistant.setAutomatic($0)}))
             Divider()
+            Button("Copy Summary",systemImage:"doc.on.doc") { Panels.copy(current.text) }
             Button("About This Summary",systemImage:"info.circle") { explains = true }
             Button("Ask About Recent Records",systemImage:"sparkles") {
                 app.ask("Summarize my recent records.",submit:true)
@@ -146,27 +152,14 @@ struct OverviewSummaryCard: View {
             .accessibilityLabel("Summary options")
     }
 
-    private var sourceList: some View {
-        VStack(alignment:.leading,spacing:7) {
-            Divider().padding(.top,5)
-            ForEach(Array(current.lines.enumerated()),id:\.element.id) { offset,line in
-                if let row = app.index.byID[line.id], row.personID == input.owner {
-                    SummarySourceRow(number:offset+1,line:line,record:row)
-                }
-            }
-            Text(current.usedAI ? "Apple Intelligence selected these highlights. It can miss details. Open a source to check the full record." :
-                "The records are listed in the same order as the summary. Select one for details.")
-                .smallLabel().wrapText().padding(.top,3)
-        }
-    }
 }
 
 private struct SummarySourceRow:View {
     @Environment(Session.self) private var app
     @State private var hover = false
-    let number:Int
     let line:OverviewSummary.Line
     let record:Record
+    let expanded:Bool
     private var target:String {
         switch line.source.destination {
         case .record: "Open record"
@@ -174,34 +167,42 @@ private struct SummarySourceRow:View {
         case .series: "Open measurement history"
         }
     }
+    private var kind:Kind { line.source.destination == .report ? .labText : record.kind }
+
     var body:some View {
         Button {
             app.openSummarySource(line.source,record:record)
         } label: {
-            HStack(spacing:10) {
-                Text(String(number)).font(.rounded(12,.semibold)).foregroundStyle(Palette.text)
-                    .frame(width:19,height:19).background(Palette.line,in:Circle())
-                SymbolTile(name:line.source.destination == .report ? Kind.labText.symbol : record.kind.symbol,
-                           tint:line.source.destination == .report ? Kind.labText.tint:record.kind.tint,size:29)
-                VStack(alignment:.leading,spacing:3) {
-                    HStack(alignment:.firstTextBaseline,spacing:8) {
-                        Text(verbatim:line.source.title).font(.system(size:13.5,weight:.semibold)).foregroundStyle(Palette.ink)
-                            .lineLimit(2).truncationMode(.middle)
-                        Text(line.source.date.fullDay).smallLabel().fixedSize()
+            HStack(alignment:.firstTextBaseline,spacing:9) {
+                Image(systemName:kind.symbol).font(.system(size:13,weight:.medium))
+                    .foregroundStyle(kind.tint).frame(width:25).accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:5) {
+                    Text(verbatim:SummaryTypography.grouped(line.sentence)).font(.system(size:14.5))
+                        .foregroundStyle(Palette.ink).lineSpacing(2).wrapText()
+                    if expanded {
+                        HStack(alignment:.firstTextBaseline,spacing:8) {
+                            Text(verbatim:line.source.title).font(.system(size:13,weight:.semibold))
+                                .lineLimit(2).truncationMode(.middle)
+                            Text(line.source.date.fullDay).smallLabel().fixedSize()
+                        }
+                        if line.quote != nil, let quote = line.source.passage {
+                            Text(verbatim:"“"+quote+"”").foregroundStyle(Palette.text).wrapText()
+                        } else if let evidence = line.source.evidence, evidence != line.sentence {
+                            Text(verbatim:SummaryTypography.grouped(evidence)).foregroundStyle(Palette.text).wrapText()
+                        }
                     }
-                    if line.quote != nil, let quote = line.source.passage {
-                        Text(verbatim:"“"+quote+"”").foregroundStyle(Palette.text).wrapText()
-                    } else {
-                        Text(verbatim:SummaryTypography.grouped(line.source.evidence ?? line.sentence))
-                            .foregroundStyle(Palette.text).wrapText()
-                    }
-                }
-                Spacer(minLength:4)
-                Image(systemName:"arrow.up.right").font(.system(size:11,weight:.semibold)).foregroundStyle(Palette.mint)
-            }.padding(.horizontal,9).padding(.vertical,7).contentShape(Rectangle())
-                .background(hover ? Palette.mint.opacity(0.085) : Color.clear,in:RoundedRectangle(cornerRadius:10))
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                Image(systemName:"chevron.right").font(.system(size:10.5,weight:.semibold))
+                    .foregroundStyle(hover ? Palette.mint : Palette.text.opacity(0.7)).frame(width:20)
+                    .accessibilityHidden(true)
+            }.padding(.vertical,expanded ? 8 : 4).contentShape(Rectangle())
+                .background(hover ? Palette.mint.opacity(0.08) : Color.clear,in:RoundedRectangle(cornerRadius:9))
         }.buttonStyle(.plain).onHover { hover = $0 }
             .help(target+" · "+line.source.title).accessibilityHint(target)
+            .contextMenu {
+                Button(target) { app.openSummarySource(line.source,record:record) }
+                Button("Copy Highlight") { Panels.copy(line.sentence) }
+            }
     }
 }
 

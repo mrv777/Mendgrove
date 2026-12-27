@@ -20,7 +20,7 @@ The ring counts individual results. Choose it for a breakdown. Numeric flags use
 
 Choose **Summary** on a single report to see how many values are high, low, in range or unclassified. The total includes text results. **Not compared** includes results the app cannot place against a numeric limit. Open a result to check its recorded reference, method and original. A flag describes a comparison with one report’s limits. Your clinician can help interpret it in context. [How to read lab results](https://medlineplus.gov/lab-tests/how-to-understand-your-lab-results/)
 
-Choose the information button beside a recognized test or use **Help → Tests & Terms**. The offline glossary explains what the test measures. Its reading links open in your browser. You can also ask “What does eGFR mean?” in [Assistant](Assistant.md).
+Choose the information button beside a recognized test or use **Help → Tests & Terms**. The offline glossary explains what the test measures. Its reading links open in your browser. You can also ask “What does eGFR mean?” in [Ask Mendgrove](Assistant.md).
 
 A chart groups results by recorded name, unit and source. Laboratory panel, method and calculation status also separate histories. A shorter history may reflect a change in those details. An old pin without this detail resolves to the matching non-lab series when available, otherwise to the newest matching lab series. Check your pins after upgrading.
 

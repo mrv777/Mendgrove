@@ -211,14 +211,18 @@ struct Overview: View {
                 TextAction("Edit profile", symbol: "chevron.right") { app.present(.person(person)) }
             }
             HStack(alignment: .top, spacing: 14) {
-                starter("doc.viewfinder", "Import records", "Choose PDFs, photos, lab reports or a watch export.", Palette.blue) { app.chooseFiles() }
-                starter("waveform.path.ecg", "Log a reading", "Track a measurement with its unit and reported range.", Palette.coral) { app.new(.measurement) }
-                starter("person.2.fill", "Add family", "Keep each person’s history and care plan separate.", Palette.violet) { app.newPerson() }
+                if app.previewOnly {
+                    starter("note.text","Add a note","Try a fictional note for this person.",Palette.indigo) { app.new(.note) }
+                } else {
+                    starter("doc.viewfinder","Import records","Choose PDFs, photos, lab reports or a watch export.",Palette.blue) { app.chooseFiles() }
+                }
+                starter("waveform.path.ecg", "Log a reading", "Enter a value, such as weight or heart rate.", Palette.coral) { app.new(.measurement) }
+                starter("person.2.fill", "Add a person", "Give another family member their own timeline.", Palette.violet) { app.newPerson() }
             }
             VStack(alignment: .leading, spacing: 15) {
                 GroupTitle("Quick add")
                 HStack(spacing: 8) {
-                    ForEach([Kind.allergy, .medication, .appointment, .immunization, .note]) { kind in
+                    ForEach([Kind.allergy, .medication, .appointment, .immunization, app.previewOnly ? .visit : .note]) { kind in
                         Button { app.new(kind) } label: { Label(kind.label, systemImage: kind.symbol).lineLimit(1) }
                             .buttonStyle(ActionButtonStyle(filled: false, compact: true))
                     }

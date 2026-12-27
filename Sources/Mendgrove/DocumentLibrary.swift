@@ -124,13 +124,17 @@ struct DocumentsPage: View {
     var body: some View {
         PageFrame(spacing:18) {
             ScreenHeading("Documents","PDFs, scans, photos and original files for \(app.person.firstName).") {
-                CaptureControl().frame(width:135,height:33)
-                Button { app.chooseFiles() } label: { Label("Import files",systemImage:"square.and.arrow.down") }.buttonStyle(ActionButtonStyle())
+                if !app.previewOnly {
+                    CaptureControl().frame(width:135,height:33)
+                    Button { app.chooseFiles() } label: { Label("Import files",systemImage:"square.and.arrow.down") }.buttonStyle(ActionButtonStyle())
+                }
             }
             if app.index.documents.isEmpty {
-                EmptyMessage("doc.viewfinder","Keep the original","Drop files anywhere in the window, or choose them in Finder. Mendgrove reads PDFs and photos on this Mac so you can search by the words inside.") {
-                    Button("Choose files…") { app.chooseFiles() }.buttonStyle(.borderedProminent)
-                }.surface()
+                if app.previewOnly {
+                    EmptyMessage("doc.viewfinder","No sample documents","Select another profile to explore its original files.").surface()
+                } else {
+                    EmptyMessage("doc.viewfinder","Keep the original","Drop files anywhere in the window, or choose Import files. Mendgrove reads PDFs and photos on this Mac so you can search by the words inside.").surface()
+                }
             } else {
                 HStack(spacing:12) {
                     SearchBox(label:"Search titles and document text",query:$query)
@@ -161,7 +165,7 @@ struct DocumentsPage: View {
                         else if attachmentCount > 0 && query.trim.isEmpty && category == nil {
                             Toggle(attachmentCount == 1 ? "Show 1 linked file" : "Show \(attachmentCount) linked files",isOn:$showLinked)
                                 .toggleStyle(.checkbox).help("Show individual attachments stored with CT studies")
-                        } else { Text("Drop files anywhere to import").smallLabel() }
+                        } else if !app.previewOnly { Text("Drop files anywhere to import").smallLabel() }
                     }
                     if asList {
                         LazyVStack(spacing:7) {
@@ -191,24 +195,26 @@ struct DocumentsPage: View {
                     }
                 }
             }
-            HStack(alignment:.center,spacing:14) {
-                SymbolTile(name:"square.3.layers.3d",tint:Palette.indigo,size:40)
-                VStack(alignment:.leading,spacing:4) {
-                    Text("CT studies").font(.system(size:14,weight:.semibold))
-                    Text("Keep one series of DICOM slices together and browse it on this Mac.").font(.system(size:12)).foregroundStyle(Palette.text).wrapText()
-                }
-                Spacer()
-                Button("Import study…") { app.chooseStudy() }.buttonStyle(ActionButtonStyle(filled:false,compact:true))
-            }.surface(17,radius:15)
-            HStack(alignment:.center,spacing:14) {
-                SymbolTile(name:"tablecells",tint:Palette.mint,size:40)
-                VStack(alignment:.leading,spacing:4) {
-                    Text("Import measurements and health records").font(.system(size:14,weight:.semibold))
-                    Text("Apple Health ZIP or XML, CSV, TSV, FHIR JSON or C-CDA").font(.system(size:12)).foregroundStyle(Palette.text).wrapText()
-                }
-                Spacer()
-                Button("Review data…") { app.present(.structured(nil)) }.buttonStyle(ActionButtonStyle(filled:false,compact:true))
-            }.surface(17,radius:15)
+            if !app.previewOnly {
+                HStack(alignment:.center,spacing:14) {
+                    SymbolTile(name:"square.3.layers.3d",tint:Palette.indigo,size:40)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("CT studies").font(.system(size:14,weight:.semibold))
+                        Text("Keep one series of DICOM slices together and browse it on this Mac.").font(.system(size:12)).foregroundStyle(Palette.text).wrapText()
+                    }
+                    Spacer()
+                    Button("Import study…") { app.chooseStudy() }.buttonStyle(ActionButtonStyle(filled:false,compact:true))
+                }.surface(17,radius:15)
+                HStack(alignment:.center,spacing:14) {
+                    SymbolTile(name:"tablecells",tint:Palette.mint,size:40)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("Import measurements and health records").font(.system(size:14,weight:.semibold))
+                        Text("Apple Health ZIP or XML, CSV, TSV, FHIR JSON or C-CDA").font(.system(size:12)).foregroundStyle(Palette.text).wrapText()
+                    }
+                    Spacer()
+                    Button("Review data…") { app.present(.structured(nil)) }.buttonStyle(ActionButtonStyle(filled:false,compact:true))
+                }.surface(17,radius:15)
+            }
         }
         .task(id: [query,category ?? "",String(byName),String(showLinked),app.index.id.uuidString]) {
             loading = true

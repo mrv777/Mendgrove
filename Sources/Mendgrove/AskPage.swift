@@ -84,8 +84,9 @@ struct AssistantPage:View {
                         else { desk.review(turn.id) }
                     }.id(turn.id)
                 } else if app.index.records.isEmpty {
-                    EmptyMessage("doc.text.magnifyingglass","No records for \(app.person.firstName) yet","Import a report, log a measurement or save a note to get started.") {
-                        TextAction("Import records",symbol:"square.and.arrow.down") { app.chooseFiles() }
+                    EmptyMessage("doc.text.magnifyingglass","No records for \(app.person.firstName) yet","Add a note or measurement to give Mendgrove something to search.") {
+                        if !app.previewOnly { TextAction("Import records",symbol:"square.and.arrow.down") { app.chooseFiles() } }
+                        TextAction("Add note",symbol:"plus") { app.new(.note) }
                     }.frame(maxWidth:.infinity).surface(24)
                 } else {
                     AskIdeas(desk:desk)

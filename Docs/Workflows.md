@@ -5,6 +5,7 @@ A view can disappear while a file is being read or a model is answering. Each op
 | Owner | States and transitions | Important boundary |
 | --- | --- | --- |
 | [Session](../Sources/Mendgrove/Session.swift) | Startup ends in ready or unavailable. Selection, commit, and library replacement are exclusive. | A second selection can supersede the first. A pending import enters review on the newly created profile. |
+| [Calendar](../Sources/Mendgrove/CareCalendar.swift) | Personal or family, open or completed. Select a day or return to all dates. | Opening another person’s plan retains the shared view. The File menu, toolbar and calendar use the same date and ask who a shared plan is for. Switching profiles directly returns to that person’s calendar. |
 | [Folder](../Sources/Mendgrove/FolderImport.swift) | Scan → choose → filter or validate → review. A refresh starts a new scan. | Only the current listing, selected offsets, and open panel can start review. |
 | [Documents](../Sources/Mendgrove/ImportPanel.swift) and [CT](../Sources/Mendgrove/StudyImportPanel.swift) | Read → review → prepare or save. A failed study can be kept as separate files. | Validate the destination again after asynchronous work. Keep duplicate and alternate-series decisions with the study under review. |
 | [Structured import](../Sources/Mendgrove/StructuredReview.swift) | Input → read → review or problem. During review, choosing, regrouping, filtering, and preparing are exclusive. | Duplicates, person confirmation, missing dates, and overlaps are separate decisions. |

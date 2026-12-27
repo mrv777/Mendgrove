@@ -24,8 +24,10 @@ struct WatchPage:View {
             ScreenHeading("Watch data","Daily readings and workouts for \(app.person.firstName).") {
                 Button { app.present(.watchHelp) } label: { Label("Export guide",systemImage:"questionmark.circle") }
                     .buttonStyle(ActionButtonStyle(filled:false))
-                Button { app.chooseFiles() } label: { Label("Import",systemImage:"square.and.arrow.down") }
-                    .buttonStyle(ActionButtonStyle())
+                if !app.previewOnly {
+                    Button { app.chooseFiles() } label: { Label("Import",systemImage:"square.and.arrow.down") }
+                        .buttonStyle(ActionButtonStyle())
+                }
             }
             if let report {
                 if report.newest == nil { introduction }
@@ -77,8 +79,8 @@ struct WatchPage:View {
                 Lake()
                 VStack(alignment:.leading,spacing:8) {
                     Image(systemName:"applewatch.radiowaves.left.and.right").font(.system(size:32,weight:.medium))
-                    Text("Start with a watch file").font(.rounded(23,.bold))
-                    Text("Drop one export here or choose Import.\nCheck the profile and readings before saving.")
+                    Text(app.previewOnly ? "Explore watch data" : "Start with a watch file").font(.rounded(23,.bold))
+                    Text(app.previewOnly ? "Open Alex Morgan’s sample profile to explore\nreadings, sleep and workouts." : "Drop one export here or choose Import.\nCheck the profile and readings before saving.")
                         .font(.system(size:13.5,weight:.medium)).lineSpacing(2)
                 }.foregroundStyle(Palette.ink).padding(24)
             }.frame(height:175).clipShape(RoundedRectangle(cornerRadius:20))

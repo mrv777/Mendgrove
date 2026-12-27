@@ -475,7 +475,7 @@ struct DocumentViewer: View {
                     Label("Ask about this file", systemImage: "sparkles")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.indigo).frame(maxWidth: .infinity).frame(height: 28)
-                }.clickable().help("Open Assistant with just this file selected")
+                }.clickable().help("Open Ask Mendgrove with just this file selected")
             }
         }.padding(.horizontal, 17).padding(.vertical, 13)
     }

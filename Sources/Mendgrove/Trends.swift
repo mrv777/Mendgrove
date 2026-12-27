@@ -49,7 +49,10 @@ struct TrendsPage: View {
         let visible = displayed
         PageFrame(spacing:17) {
             ScreenHeading("Measurements","Readings stay grouped by name, unit and source.") {
-                Button { app.present(.structured(nil)) } label: { Label("Import data",systemImage:"square.and.arrow.down") }.buttonStyle(ActionButtonStyle(filled:false))
+                if !app.previewOnly {
+                    Button { app.present(.structured(nil)) } label: { Label("Import data",systemImage:"square.and.arrow.down") }
+                        .buttonStyle(ActionButtonStyle(filled:false))
+                }
                 Menu {
                     Button("Single reading…") { app.new(.measurement) }
                     Divider()
@@ -60,7 +63,7 @@ struct TrendsPage: View {
                 .menuStyle(.button).controlSize(.large).fixedSize()
             }
             if app.index.series.isEmpty {
-                EmptyMessage("chart.xyaxis.line","Start a trend","Enter a lab result or a home measurement, or import Apple Health data. Each reading keeps its original unit and source.") {
+                EmptyMessage("chart.xyaxis.line","Start a trend","Add a home reading or a lab result. Each measurement keeps its original unit and source.") {
                     Button("Add a measurement") { app.new(.measurement) }.buttonStyle(.borderedProminent)
                 }.surface()
             } else {

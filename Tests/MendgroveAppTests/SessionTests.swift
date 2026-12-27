@@ -409,4 +409,245 @@ extension SessionTests {
         XCTAssertNotNil(flow.issue)
         guard case .about = app.panels.last?.value else { return XCTFail("A late move replaced the new sheet") }
     }
+
+    @MainActor func testSwitchingPeopleKeepsOnlyTheCollectionAndClearsSearchAndReportSelections() async throws {
+        let app = try session()
+        await app.start()
+        let first = app.person.id
+        let next = app.library.active[1].id
+        let grouped = SectionPage.primary + SectionPage.records + SectionPage.care
+        XCTAssertEqual(Set(grouped),Set(SectionPage.allCases.filter { $0.shortcut != nil }))
+        XCTAssertEqual(grouped.count,Set(grouped).count)
+
+        app.openLabs(UUID(),comparing:UUID())
+        let old = app.pageToken
+        app.switchProfile(next)
+        try await settle { !app.changingProfile }
+        XCTAssertEqual(app.person.id,next)
+        XCTAssertEqual(app.selectedPage,.labs)
+        XCTAssertNotEqual(app.pageToken,old)
+        XCTAssertNil(app.firstReport)
+        XCTAssertNil(app.secondReport)
+        XCTAssertTrue(app.index.records.allSatisfy { $0.personID == next })
+
+        app.navigate(.timeline,filter:.medication)
+        app.switchProfile(first)
+        try await settle { !app.changingProfile }
+        XCTAssertEqual(app.selectedPage,.timeline)
+        XCTAssertNil(app.timelineFilter)
+
+        app.ask("Sample question",records:[UUID()])
+        app.switchProfile(next)
+        try await settle { !app.changingProfile }
+        XCTAssertEqual(app.selectedPage,.home)
+        XCTAssertTrue(app.assistantSources.isEmpty)
+        XCTAssertNil(app.askLaunch)
+        for page in [SectionPage.family,.storage,.trash,.prep,.assistant,.home] {
+            XCTAssertEqual(page.afterProfileSwitch,.home)
+        }
+        for page in [SectionPage.timeline,.documents,.trends,.watch,.labs,.medications,.details,.planner] {
+            XCTAssertEqual(page.afterProfileSwitch,page)
+        }
+    }
+
+    @MainActor func testMemberSearchMatchesAccentAndRelationshipAndExcludesArchivedPeople() async throws {
+        let a = Person("Cameron Pérez",relationship:"Partner")
+        let b = Person("Robin Ellis",relationship:"Sibling")
+        var c = Person("Taylor Pérez",relationship:"Sibling")
+        c.archived = true
+        let app = try session()
+        await app.activate(LoadedLibrary(library:Library(people:[a,b,c])))
+        let active = app.library.active
+        XCTAssertEqual(ProfileMenu.matches(active,query:"  PEREZ "),[a])
+        XCTAssertEqual(ProfileMenu.matches(active,query:"sibling"),[b])
+        XCTAssertEqual(ProfileMenu.matches(active,query:""),[a,b])
+        XCTAssertTrue(ProfileMenu.matches(active,query:"taylor").isEmpty)
+        app.switchProfile(c.id)
+        XCTAssertFalse(app.changingProfile)
+        XCTAssertEqual(app.person.id,a.id)
+    }
+
+    @MainActor func testCreatingAPersonOpensTheirProfileButUpdatingAnotherPersonPreservesSelection() async throws {
+        let app = try session()
+        let original = Person("First person")
+        await app.activate(try await app.repo.create(original))
+        app.newPerson()
+        guard case .person(var member) = app.panels.first?.value else { return XCTFail("Missing new profile") }
+        XCTAssertTrue(member.relationship.isEmpty)
+        member.name = "New person"
+        member.relationship = "Cousin"
+        let first = app.index.id
+        let created = await app.saveProfile(member,expected:first)
+        XCTAssertTrue(created)
+        app.back()
+        XCTAssertEqual(app.person.id,member.id)
+        XCTAssertEqual(app.selectedPage,.home)
+        XCTAssertEqual(app.library.active.count,2)
+        app.go(.family)
+        var edited = original
+        edited.name = "Edited name"
+        let changed = await app.saveProfile(edited,expected:app.index.id)
+        XCTAssertTrue(changed)
+        XCTAssertEqual(app.library.person(original.id)?.name,"Edited name")
+        XCTAssertEqual(app.person.id,member.id)
+        XCTAssertEqual(app.selectedPage,.family)
+        let stale = await app.saveProfile(original,expected:first)
+        XCTAssertFalse(stale)
+        XCTAssertEqual(app.library.person(original.id)?.name,"Edited name")
+        await app.state.store?.close()
+    }
+
+    @MainActor func testFamilyCalendarFollowsAnItemsOwnerAndKeepsTheSharedDatesAndFilters() async throws {
+        let app = try session()
+        await app.start()
+        let first = app.person.id
+        let other = try XCTUnwrap(app.state.family.upcoming.first { $0.personID != first })
+        app.openFamilyCalendar()
+        XCTAssertEqual(app.calendarView.scope,.family)
+        app.calendarView.day = other.date
+        app.calendarView.month = other.date
+        app.calendarView.category = other.kind
+        app.calendarView.limit = 90
+        let view = app.calendarView
+        app.show(other)
+        try await settle { !app.changingProfile }
+        XCTAssertEqual(app.person.id,other.personID)
+        guard case .detail(let key,_) = app.panels.first?.value else { return XCTFail("Missing plan") }
+        XCTAssertEqual(key,other.id)
+        app.dismiss()
+        XCTAssertEqual(app.calendarView,view)
+        XCTAssertEqual(app.selectedPage,.planner)
+
+        app.addPlan(.appointment,for:first)
+        try await settle { !app.changingProfile }
+        guard case .edit(let plan) = app.panels.first?.value else { return XCTFail("Missing appointment") }
+        XCTAssertEqual(plan.personID,first)
+        XCTAssertEqual(plan.kind,.appointment)
+        XCTAssertEqual(app.person.id,first)
+        XCTAssertEqual(app.calendarView,view)
+        XCTAssertEqual(Day.key(plan.date),Day.key(other.date))
+        app.dismiss()
+        app.switchProfile(other.personID)
+        try await settle { !app.changingProfile }
+        XCTAssertEqual(app.selectedPage,.planner)
+        XCTAssertEqual(app.calendarView.scope,.person)
+        XCTAssertNil(app.calendarView.day)
+        XCTAssertNil(app.calendarView.category)
+        app.addPlan(.appointment,for:first)
+        XCTAssertFalse(app.showSheet)
+        app.navigate(.family)
+        let personal = try XCTUnwrap(app.state.family.upcoming.first { $0.personID == first })
+        app.show(personal)
+        try await settle { !app.changingProfile }
+        XCTAssertEqual(app.selectedPage,.family)
+        XCTAssertEqual(app.person.id,first)
+        XCTAssertTrue(app.showSheet)
+    }
+
+    @MainActor func testCalendarNeverAssignsAPlanToAnUnknownOrArchivedPerson() async throws {
+        let app = try session()
+        var former = Person("Archived")
+        former.archived = true
+        let owner = Person("Example")
+        await app.activate(LoadedLibrary(library:Library(people:[owner,former])))
+        app.openFamilyCalendar()
+        XCTAssertEqual(app.calendarView.scope,.person)
+        app.addPlan(.appointment,for:former.id)
+        app.addPlan(.reminder,for:UUID())
+        app.addPlan(.note,for:owner.id)
+        XCTAssertFalse(app.showSheet)
+        app.addPlan(.reminder,for:owner.id)
+        guard case .edit(let record) = app.panels.first?.value else { return XCTFail("No new task") }
+        XCTAssertEqual(record.personID,owner.id)
+        XCTAssertEqual(record.kind,.reminder)
+        app.addPlan(.appointment,for:owner.id)
+        XCTAssertEqual(app.panels.count,1)
+    }
+
+    @MainActor func testRecordMenusUseTheSelectedDayAndRequireAnOwnerOnTheSharedCalendar() async throws {
+        let app = try session()
+        let first = Person("A",relationship:"")
+        let other = Person("B",relationship:"Partner")
+        await app.activate(LoadedLibrary(library:Library(people:[first,other])))
+        app.navigate(.planner)
+        let personal = CommandStatus(app)
+        XCTAssertEqual(personal.active.map(\.title),["A","B  ·  Partner"])
+        let day = try XCTUnwrap(Day.date("2031-04-12"))
+        app.calendarView.day = day
+        app.addFromMenu(.appointment)
+        guard case let .edit(row) = app.panels.first?.value else { return XCTFail("No new plan") }
+        XCTAssertEqual(row.personID,first.id)
+        XCTAssertEqual(Day.key(row.date),Day.key(day))
+        app.dismiss()
+        app.calendarView.scope = .family
+        XCTAssertNotEqual(CommandStatus(app),personal)
+        XCTAssertTrue(CommandStatus(app).familyCalendar)
+        app.addFromMenu(.reminder)
+        XCTAssertFalse(app.showSheet)
+        app.addFromMenu(.note)
+        guard case let .edit(note) = app.panels.first?.value else { return XCTFail("No new note") }
+        XCTAssertEqual(note.kind,.note)
+        XCTAssertEqual(note.personID,first.id)
+        app.dismiss()
+        let modal = NSObject()
+        app.sheetWindows.insert(ObjectIdentifier(modal))
+        app.addPlan(.appointment,for:other.id)
+        XCTAssertFalse(app.changingProfile)
+        XCTAssertFalse(app.showSheet)
+    }
+
+    func testCalendarRespectsSelectedDateAcrossMidnightAndTimeChanges() throws {
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier:"America/Chicago"))
+        let late = try XCTUnwrap(calendar.date(from:DateComponents(year:2026,month:3,day:7,hour:23,minute:40)))
+        var view = CalendarViewState()
+        XCTAssertEqual(view.newItemDate(now:late,calendar:calendar),late.addingTimeInterval(3600))
+        view.day = calendar.startOfDay(for:late)
+        XCTAssertEqual(view.newItemDate(now:late,calendar:calendar),late)
+        view.day = calendar.date(byAdding:.day,value:1,to:late)
+        let result = view.newItemDate(now:late,calendar:calendar)
+        XCTAssertEqual(calendar.component(.day,from:result),8)
+        XCTAssertEqual(calendar.component(.hour,from:result),9)
+    }
+
+    @MainActor func testStandalonePreviewHasNoPathToAWorkingLibrary() async throws {
+        let regular = try session()
+        let owner = Person("Existing local profile")
+        let existing = try await regular.repo.create(owner)
+        let file = try XCTUnwrap(existing.url)
+        let initial = try Data(contentsOf:file)
+        let preview = Session(repo:regular.repo,preferences:nil,initial:existing,previewOnly:true)
+        XCTAssertFalse(preview.startupDone)
+        XCTAssertNotEqual(preview.repo.directory,regular.repo.directory)
+        await preview.start()
+        XCTAssertNil(preview.state.store)
+        XCTAssertNil(preview.state.url)
+        XCTAssertFalse(preview.hasUserLibrary)
+        XCTAssertNil(preview.library.person(owner.id))
+        let id = preview.index.id
+        preview.open(file)
+        preview.createLibrary(Person("Test"),pending:.files([]))
+        XCTAssertEqual(preview.phase,.ready)
+        for panel:Panel in [.restore(file),.backup,.start([]),.files([]),.structured(nil),.capture([])] {
+            preview.present(panel)
+            XCTAssertFalse(preview.showSheet)
+            XCTAssertNotNil(preview.alert)
+            preview.alert = nil
+        }
+        preview.receive([file])
+        XCTAssertFalse(preview.showSheet)
+        preview.alert = nil
+        preview.newPerson()
+        guard case .person(var person) = preview.panels.first?.value else { return XCTFail("Cannot try adding a profile") }
+        person.name = "Sample member"
+        person.relationship = "Relative"
+        let saved = await preview.saveProfile(person,expected:id)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(preview.person.id,person.id)
+        XCTAssertNil(preview.state.store)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:preview.repo.directory.path))
+        XCTAssertEqual(try Data(contentsOf:file),initial)
+        XCTAssertEqual(try regular.repo.current()?.resolvingSymlinksInPath(),file.resolvingSymlinksInPath())
+        await existing.store?.close()
+    }
 }

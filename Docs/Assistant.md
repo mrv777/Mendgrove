@@ -12,10 +12,10 @@ Switch profiles in the sidebar to see each person’s own highlights. The summar
 
 - **Saved records** appears as soon as the facts are ready. This view also works with AI turned off or unavailable. An empty profile invites you to add a record.
 - **Apple Intelligence** means the on-device model helped select highlights. It can choose an exact sentence from a short visit, symptom entry or note. Mendgrove supplies the numbers, dates, units, range comparisons, appointments and source links. It excludes AI drafts and never asks the model to interpret images.
-- **Sources** lists the evidence in the order you read it. Select a row to open a report, measurement history or saved entry. A report can contain results without numeric ranges. The source row shows how many were left out of the comparison.
-- **The menu beside the summary** lets you stop or refresh the summary, turn off **Automatic AI Summaries** for this Mac, or ask a follow-up in Assistant. When automatic summaries are off you can request a single summary from the same menu.
+- **Each highlight** opens a report, measurement history or saved entry. Choose **Sources** to see the evidence directly below each line. A report can contain results without numeric ranges. The source row shows how many were left out of the comparison.
+- **The menu beside the summary** lets you stop or refresh the summary, turn off **Automatic AI Summaries** for this Mac, copy the summary, or ask a follow-up in Ask Mendgrove. When automatic summaries are off you can request a single summary from the same menu.
 
-The model runs only when you open Overview for a person with enough information, or request a refresh. It receives up to eight short descriptions for that profile, including at most one short note. Overview always uses the on-device Apple model, even if you chose a different model for questions. Automatic summaries start on unless you previously chose to use saved matches alone. You can change that under **Assistant → Options**. Only the app’s current session keeps the result. A record change clears it. Nothing is filed in your timeline or backup.
+The model runs only when you open Overview for a person with enough information, or request a refresh. It receives up to eight short descriptions for that profile, including at most one short note. Overview always uses the on-device Apple model, even if you chose a different model for questions. Automatic summaries start on unless you previously chose to use saved matches alone. You can change that under **Ask Mendgrove → Options**. Only the app’s current session keeps the result. A record change clears it. Nothing is filed in your timeline or backup.
 
 ## Try a question
 
@@ -46,13 +46,13 @@ The history button keeps up to 12 recent questions in the current conversation. 
 
 ## Optional local AI
 
-Open **Assistant → Options**. You can set automatic summaries and AI for document questions separately. Calculations, definitions, record lookups and passages work with both switches off.
+Open **Ask Mendgrove → Options**. You can set automatic summaries and AI for document questions separately. Calculations, definitions, record lookups and passages work with both switches off.
 
 | Option | Setup and behavior |
 | --- | --- |
 | Apple Intelligence | On supported systems with macOS 26 or later, the app uses the on-device model for eligible text questions. If it is unavailable, use **Check again** or the [Apple setup guide](https://support.apple.com/en-us/121115). Allow time for macOS to finish preparing the model. |
 | English text matching | A separate optional Apple model can reorder closely matched passages. Word search works immediately. When the model is missing, choose **Download…** and confirm to ask macOS for the assets. A status check never starts that download. The app does not include records in the request. The same setting is available under **Library & backups → On this Mac**. |
-| Ollama or LM Studio | Start a local server with a downloaded chat model that supports [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs) or [LM Studio structured output](https://lmstudio.ai/docs/developer/openai-compat/structured-output). Choose **Find models**, select one and review the excerpts before each request. Leaving Assistant clears that server selection. |
+| Ollama or LM Studio | Start a local server with a downloaded chat model that supports [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs) or [LM Studio structured output](https://lmstudio.ai/docs/developer/openai-compat/structured-output). Choose **Find models**, select one and review the excerpts before each request. Leaving Ask Mendgrove clears that server selection. |
 
 Server requests go to 127.0.0.1 on port 11434 or 1234. The app rejects redirects. The server can still keep or forward what it receives. Check its settings and use a trusted local model. [Ollama’s FAQ](https://docs.ollama.com/faq) explains how to turn off its cloud features. Mendgrove has no hosted chat integration.
 

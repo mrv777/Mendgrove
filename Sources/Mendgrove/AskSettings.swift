@@ -107,7 +107,7 @@ struct AskSettings: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:15) {
                     Text("Mendgrove looks up records and calculates values on this Mac. For questions about notes or documents, you can also ask AI to summarize the matching text.").foregroundStyle(Palette.text).wrapText()
-                    Toggle("Use AI for document questions in Assistant",isOn:Binding(get:{!off},set:{off = !$0})).toggleStyle(.switch)
+                    Toggle("Use AI for document questions",isOn:Binding(get:{!off},set:{off = !$0})).toggleStyle(.switch)
                     if !off {
                         Picker("Language model",selection:$provider) {
                             ForEach(ModelProvider.allCases) { choice in Text(choice.rawValue).tag(choice) }
@@ -177,7 +177,7 @@ struct AskSettings: View {
                 }
             }
             if let problem = discovery.issue { Text(problem).foregroundStyle(Palette.orange).wrapText() }
-            Text("Choose a downloaded chat model that supports structured output. Review excerpts before each request. A local server may log or forward them. When you leave Assistant, search returns to records only.").smallLabel().wrapText()
+            Text("Choose a downloaded chat model that supports structured output. Review excerpts before each request. A local server may log or forward them. When you leave Ask Mendgrove, search returns to records only.").smallLabel().wrapText()
         }
     }
     private func reset() {

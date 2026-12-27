@@ -53,15 +53,44 @@ struct StartLibrary: View {
 }
 
 struct RelationshipField: View {
+    private static let choices = ["Me", "Spouse", "Partner", "Child", "Parent", "Sibling", "Grandparent", "Grandchild", "Relative", "Other"]
     @Binding var text: String
+    @State private var custom: Bool
+
+    init(text: Binding<String>) {
+        _text = text
+        _custom = State(initialValue: !text.wrappedValue.isEmpty && !Self.choices.contains(text.wrappedValue))
+    }
+
     var body: some View {
-        HStack(spacing: 7) {
-            TextField("Relationship", text: $text).fieldStyle()
-            OptionMenu("Choose") {
-                ForEach(["Me", "Spouse", "Partner", "Child", "Parent", "Sibling", "Grandparent", "Grandchild", "Relative", "Other"], id:\.self) { role in
-                    Button(role) { text = role }
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(Self.choices,id:\.self) { role in
+                    Button {
+                        custom = false
+                        text = role
+                    } label: {
+                        if !custom && role == text { Label(role,systemImage:"checkmark") }
+                        else { Text(role) }
+                    }
                 }
-            }.frame(width: 92)
+                Divider()
+                Button("Custom…") {
+                    if !custom { text = "" }
+                    custom = true
+                }
+            } label: {
+                Text(custom ? "Custom" : text.or("Choose a relationship"))
+            }.menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+                .padding(.horizontal,10).frame(minHeight:29)
+                .background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
+                .accessibilityLabel("Relationship to you")
+                .accessibilityValue(custom ? "Custom" : text.or("Choose a relationship"))
+                .help("Choose a relationship or enter your own with Custom")
+            if custom {
+                TextField("Relationship",text:$text).fieldStyle()
+            }
+            Spacer(minLength:0)
         }
     }
 }
@@ -71,88 +100,123 @@ struct PersonEditor: View {
     @State var person: Person
     private let original: Person
     init(person: Person) { original = person; _person = State(initialValue: person) }
+    @State private var details = false
     @State private var photoTask: Task<Void,Never>?
     private var loadingPhoto:Bool { photoTask != nil }
     @FocusState var focused: Bool
     var isNew: Bool { app.library.person(person.id) == nil }
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: isNew ? "Add family member" : "Edit profile", context: "Only a name and relationship are required.")
+            PanelHeader(title: isNew ? "Add family member" : "Edit profile",
+                        context: isNew ? (app.previewOnly ? "Use a fictional name. Changes disappear when you quit." :
+                            "Start with a name and relationship. Add details anytime.") : person.name)
             ScrollView {
-                VStack(alignment: .leading, spacing: 19) {
-                    HStack(spacing: 17) {
+                VStack(alignment:.leading,spacing:18) {
+                    HStack(spacing:20) {
                         Button { pickPhoto() } label: {
-                            Avatar(person: person, size: 75).overlay(alignment: .bottomTrailing) {
-                                Image(systemName:"camera.fill").foregroundStyle(.primary).padding(7).background(.regularMaterial,in:Circle())
-                            }
-                        }.buttonStyle(.plain).disabled(loadingPhoto).controlHelp("Choose profile photo")
-                        VStack(alignment: .leading,spacing: 12) {
-                            HStack(spacing: 10) {
-                                ForEach(Array(Palette.colors.enumerated()),id:\.offset) { idx,color in
-                                    Button { person.color = idx } label: {
-                                        Circle().fill(color).frame(width: 23,height: 23).overlay {
-                                            if person.color == idx { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(.white) }
-                                        }
-                                    }.buttonStyle(.plain).controlHelp("Profile color \(idx+1)","Use this color for profile initials")
-                                        .accessibilityAddTraits(person.color == idx ? .isSelected:[])
+                            Avatar(person:person,size:68)
+                                .overlay {
+                                    if person.name.trim.isEmpty && person.photo == nil {
+                                        Image(systemName:"person.fill").font(.system(size:29)).foregroundStyle(.white)
+                                    }
                                 }
-                            }
-                            HStack {
-                                TextAction(person.photo == nil ? "Choose photo" : "Change photo") { pickPhoto() }
-                                if person.photo != nil { TextAction("Remove") { person.photo = nil } }
-                                if loadingPhoto { ProgressView().controlSize(.small) }
-                            }.disabled(loadingPhoto)
-                        }
-                    }
-                    LabeledField("Full name") { TextField("Name",text:$person.name).fieldStyle().focused($focused) }
-                    LabeledField("Relationship") { RelationshipField(text: $person.relationship) }
-                    HStack(alignment: .top, spacing: 16) {
-                        LabeledField("Date of birth") {
-                            if person.birth != nil {
-                                HStack {
-                                    DatePicker("Birth date", selection: Binding(get: { person.birthDate ?? .now },set: { person.birth = Day.key($0) }),
-                                               in: ...Calendar.current.startOfDay(for: .now).addingTimeInterval(86_399), displayedComponents:.date)
-                                        .labelsHidden().controlSize(.large)
-                                    Button { person.birth = nil } label: { Image(systemName:"xmark.circle.fill") }
-                                        .buttonStyle(.plain).controlHelp("Clear date of birth")
+                                .overlay(alignment:.bottomTrailing) {
+                                    Image(systemName:"camera.fill").font(.system(size:12)).padding(6)
+                                        .background(.regularMaterial,in:Circle())
                                 }
-                            } else {
-                                Button("Add birth date") { person.birth = Day.key(.now) }.controlSize(.large)
-                            }
-                        }
-                        LabeledField("Blood type") {
-                            OptionMenu(person.bloodType.or("Unknown")) {
-                                Button("Unknown") { person.bloodType = "" }
-                                ForEach(["A+", "A−", "B+", "B−", "AB+", "AB−", "O+", "O−"], id:\.self) { value in Button(value) { person.bloodType = value } }
-                            }
+                        }.buttonStyle(.plain).disabled(loadingPhoto || app.previewOnly).controlHelp("Choose profile photo")
+                        VStack(alignment:.leading,spacing:13) {
+                            LabeledField("Full name") { TextField("Name",text:$person.name).fieldStyle().focused($focused) }
+                            LabeledField("Relationship to you") { RelationshipField(text:$person.relationship) }
                         }
                     }
                     Divider()
-                    HStack(spacing: 13) {
-                        LabeledField("Emergency contact") { TextField("Name", text:$person.emergencyName).fieldStyle() }
-                        LabeledField("Phone") { TextField("Phone number", text:$person.emergencyPhone).fieldStyle() }
+                    if isNew {
+                        DisclosureGroup(isExpanded:$details) {
+                            optionalFields.padding(.top,16)
+                        } label: {
+                            VStack(alignment:.leading,spacing:4) {
+                                Text("More details").font(.headline)
+                                Text("Photo, birth date, blood type, contacts and notes").smallLabel()
+                            }
+                        }.help("These details can also be added later in Health details")
+                    } else {
+                        optionalFields
                     }
-                    HStack(spacing: 13) {
-                        LabeledField("Primary clinician") { TextField("Name", text:$person.doctor).fieldStyle() }
-                        LabeledField("Phone") { TextField("Phone number", text:$person.doctorPhone).fieldStyle() }
-                    }
-                    LabeledField("Notes") { MultiLine(placeholder:"Preferences or details for your family",text:$person.notes,height:65) }
                 }.padding(23)
             }
             PanelFooter {
-                Button(isNew ? "Add member" : "Save changes") {
-                    var data = app.library
-                    person.name = person.name.trim; person.relationship = person.relationship.trim
-                    if let i = data.people.firstIndex(where: { $0.id == person.id }) { data.people[i] = person }
-                    else { data.people.append(person) }
-                    let message = isNew ? "\(person.name) added" : "Profile updated"
-                    let identity = app.index.id, selected = person.id
-                    Task { if await app.commit(data, selecting: selected, toast: message, expected: identity) { app.back() } }
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button(isNew ? "Add member" : "Save changes") { save() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(person.name.trim.isEmpty || person.relationship.trim.isEmpty || loadingPhoto)
             }
-        }.frame(width: 545, height: min(700,sheetHeight)).protectEdits(person != original).onAppear { focused = isNew }
+        }.frame(width:520,height:min(isNew && !details ? 373 : 700,sheetHeight))
+            .protectEdits(person != original).onAppear { focused = isNew }
             .onDisappear { photoTask?.cancel(); photoTask = nil }
+    }
+
+    private var optionalFields: some View {
+        VStack(alignment:.leading,spacing:18) {
+            VStack(alignment: .leading,spacing: 12) {
+                HStack(spacing: 10) {
+                    ForEach(Array(Palette.colors.enumerated()),id:\.offset) { idx,color in
+                        Button { person.color = idx } label: {
+                            Circle().fill(color).frame(width: 23,height: 23).overlay {
+                                if person.color == idx { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(.white) }
+                            }
+                        }.buttonStyle(.plain).controlHelp("Profile color \(idx+1)","Use this color for profile initials")
+                            .accessibilityAddTraits(person.color == idx ? .isSelected:[])
+                    }
+                }
+                HStack {
+                    TextAction(person.photo == nil ? "Choose photo" : "Change photo") { pickPhoto() }
+                    if person.photo != nil { TextAction("Remove") { person.photo = nil } }
+                    if loadingPhoto { ProgressView().controlSize(.small) }
+                }.disabled(loadingPhoto || app.previewOnly)
+            }
+            HStack(alignment: .top, spacing: 16) {
+                LabeledField("Date of birth") {
+                    if person.birth != nil {
+                        HStack {
+                            DatePicker("Birth date", selection: Binding(get: { person.birthDate ?? .now },set: { person.birth = Day.key($0) }),
+                                       in: ...(Day.date(Day.key(.now)) ?? .now), displayedComponents:.date)
+                                .labelsHidden().controlSize(.large)
+                            Button { person.birth = nil } label: { Image(systemName:"xmark.circle.fill") }
+                                .buttonStyle(.plain).controlHelp("Clear date of birth")
+                        }
+                    } else {
+                        Button("Add birth date") { person.birth = Day.key(.now) }.controlSize(.large)
+                    }
+                }
+                LabeledField("Blood type") {
+                    OptionMenu(person.bloodType.or("Unknown")) {
+                        Button("Unknown") { person.bloodType = "" }
+                        ForEach(["A+", "A−", "B+", "B−", "AB+", "AB−", "O+", "O−"], id:\.self) { value in Button(value) { person.bloodType = value } }
+                    }
+                }
+            }
+            Divider()
+            HStack(spacing: 13) {
+                LabeledField("Emergency contact") { TextField("Name", text:$person.emergencyName).fieldStyle() }
+                LabeledField("Phone") { TextField("Phone number", text:$person.emergencyPhone).fieldStyle() }
+            }
+            HStack(spacing: 13) {
+                LabeledField("Primary clinician") { TextField("Name", text:$person.doctor).fieldStyle() }
+                LabeledField("Phone") { TextField("Phone number", text:$person.doctorPhone).fieldStyle() }
+            }
+            LabeledField("Notes") { MultiLine(placeholder:"Preferences or details for your family",text:$person.notes,height:65) }
+        }
+    }
+
+    private func save() {
+        var updated = person
+        updated.name = person.name.trim
+        updated.relationship = person.relationship.trim
+        guard !updated.name.isEmpty, !updated.relationship.isEmpty, !loadingPhoto else { return }
+        let identity = app.index.id
+        Task {
+            if await app.saveProfile(updated,expected:identity) { app.back() }
+        }
     }
     func pickPhoto() {
         guard !loadingPhoto, let file = Panels.open("Choose a profile photo", types:[.image]).first else { return }
@@ -170,20 +234,34 @@ struct PersonEditor: View {
     }
 }
 
+extension Session {
+    /// Creating a profile opens it. Editing someone else from Family leaves
+    /// the current person and the shared agenda in place.
+    func saveProfile(_ person:Person, expected:UUID) async -> Bool {
+        var updated = library
+        let position = updated.people.firstIndex { $0.id == person.id }
+        if let position { updated.people[position] = person }
+        else { updated.people.append(person) }
+        let message = position == nil ? "\(person.name) added" : "Profile updated"
+        return await commit(updated,selecting:position == nil ? person.id : nil,toast:message,expected:expected)
+    }
+}
+
 struct FamilyPage: View {
     @Environment(Session.self) var app
     @State private var retiring: Person?
     @State private var showArchived = false
     var body: some View {
         PageFrame {
-            ScreenHeading("Family", "Switch profiles to keep each person’s records and measurements together.") {
+            ScreenHeading("Family", "Choose a person to open their overview.") {
                 Button { app.newPerson() } label: { Label("Add member",systemImage:"person.badge.plus") }.buttonStyle(ActionButtonStyle())
             }
             let family = app.state.family
-            let columns = app.library.active.count == 4 ? Array(repeating:GridItem(.flexible(),spacing:16),count:2) : [GridItem(.adaptive(minimum:304,maximum:590),spacing:16)]
+            let members = app.library.active
+            let columns = members.count == 2 || members.count == 4 ? Array(repeating:GridItem(.flexible(),spacing:16),count:2) : [GridItem(.adaptive(minimum:304,maximum:590),spacing:16)]
             LazyVGrid(columns: columns,spacing:16) {
-                ForEach(app.library.active) { person in
-                    member(person, summary: family[person.id])
+                ForEach(members) { person in
+                    member(person, summary:family[person.id], canArchive:members.count > 1)
                 }
             }
             let archived = app.library.people.filter(\.archived)
@@ -200,7 +278,7 @@ struct FamilyPage: View {
                 }.surface()
             }
             VStack(alignment: .leading, spacing: 14) {
-                GroupTitle("Family agenda") { TextAction("Care calendar",symbol:"chevron.right") { app.navigate(.planner) } }
+                GroupTitle("Family agenda") { TextAction("Family calendar",symbol:"chevron.right") { app.openFamilyCalendar() } }
                 let rows = family.upcoming
                 if rows.isEmpty { Text("No open tasks or appointments.").foregroundStyle(Palette.text) }
                 else {
@@ -209,42 +287,61 @@ struct FamilyPage: View {
                     }
                 }
             }.surface()
-            Text("Everyone with access to this Mac login can view these profiles. Only keep records you have permission to manage.").smallLabel().wrapText()
+            Text("Everyone using this Mac login can open these profiles. Only add records you have permission to manage.").smallLabel().wrapText()
         }.confirmationDialog("Archive \(retiring?.name ?? "this profile")?", isPresented: Binding(get: { retiring != nil },set: { if !$0 { retiring = nil } }), titleVisibility:.visible, presenting: retiring) { person in
             Button("Archive profile") { toggle(person) }
             Button("Cancel", role:.cancel) {}
         } message: { _ in Text("Records stay in your library. The profile is hidden from the switcher and shared agenda until restored.") }
     }
-    func member(_ person: Person, summary: FamilySummary.Member) -> some View {
+    private func member(_ person: Person, summary: FamilySummary.Member, canArchive: Bool) -> some View {
         let next = summary.upcoming.first { $0.isUpcoming(at:app.now) }
         let current = person.id == app.person.id
-        return VStack(alignment:.leading,spacing:15) {
-            HStack(spacing: 13) {
-                Avatar(person: person,size:49)
-                VStack(alignment:.leading,spacing:5) {
-                    Text(person.name).font(.rounded(18,.bold)).lineLimit(2).help(person.name)
-                    Text([person.relationship, person.age].compactMap { $0 }.joined(separator:"  ·  ")).foregroundStyle(Palette.text).lineLimit(1)
-                }
-                Spacer(minLength:0)
+        let records = summary.recordCount == 1 ? "1 record" : "\(summary.recordCount.formatted()) records"
+        let files = summary.fileCount == 1 ? "1 file" : "\(summary.fileCount.formatted()) files"
+        let caption = [person.relationship, person.age].compactMap { $0 }.joined(separator:"  ·  ")
+        return Button { app.choose(person.id) } label: {
+            VStack(alignment:.leading,spacing:14) {
+                HStack(spacing:12) {
+                    Avatar(person:person,size:47)
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(person.name).font(.rounded(18,.bold)).foregroundStyle(Palette.ink).lineLimit(2)
+                        Text(caption).foregroundStyle(Palette.text).lineLimit(1)
+                    }
+                    Spacer(minLength:0)
+                }.padding(.trailing,27)
+                HStack(spacing:12) {
+                    Label(records,systemImage:"list.bullet")
+                    Label(files,systemImage:"doc")
+                    Spacer(minLength:1)
+                    if current { Badge("Current",tint:Palette.mint,symbol:"checkmark") }
+                }.smallLabel().frame(minHeight:22)
+                Divider()
+                HStack(spacing:8) {
+                    Image(systemName:"calendar").foregroundStyle(Palette.text)
+                    if let next {
+                        Text(next.date.compactDate).fontWeight(.semibold)
+                        Text(next.title).lineLimit(1)
+                    } else {
+                        Text("Nothing scheduled").foregroundStyle(Palette.text)
+                    }
+                    Spacer(minLength:0)
+                    Image(systemName:"chevron.right").font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary)
+                }.font(.system(size:13))
+            }.surface(18)
+        }.buttonStyle(FamilyCardStyle(selected:current))
+            .accessibilityLabel("Open \(person.name)’s overview")
+            .accessibilityValue("\(caption), \(records), \(files)" + (current ? ", current profile" : ""))
+            .accessibilityAddTraits(current ? .isSelected : [])
+            .help("Open \(person.name)’s overview")
+            .overlay(alignment:.topTrailing) {
                 Menu {
                     Button("Edit profile…") { app.present(.person(person)) }
-                    if app.library.active.count > 1 { Button("Archive profile…") { retiring = person } }
-                } label: { Image(systemName:"ellipsis.circle").font(.title3) }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    if canArchive { Button("Archive profile…") { retiring = person } }
+                } label: { Image(systemName:"ellipsis.circle").font(.title3) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .controlHelp("Profile actions for \(person.name)","Manage \(person.name)’s profile")
+                    .padding(.trailing,17).padding(.top,21)
             }
-            HStack(spacing: 14) {
-                Label(summary.recordCount == 1 ? "1 record" : "\(summary.recordCount.formatted()) records",systemImage:"list.bullet")
-                Label(summary.fileCount == 1 ? "1 file" : "\(summary.fileCount.formatted()) files",systemImage:"doc")
-            }.smallLabel()
-            Divider()
-            if let next { Text("\(next.date.compactDate)  ·  \(next.title)").lineLimit(1) }
-            else { Text("Nothing scheduled").foregroundStyle(Palette.text) }
-            HStack {
-                Button(current ? "Open overview" : "Switch profile") { app.choose(person.id) }.buttonStyle(ActionButtonStyle(filled: current,compact:true))
-                Spacer()
-                if current { Badge("Selected",tint:Palette.mint,symbol:"checkmark") }
-            }
-        }.surface().overlay(RoundedRectangle(cornerRadius:Palette.radius).strokeBorder(current ? person.tint.opacity(0.5) : .clear,lineWidth:1.2))
     }
     func toggle(_ person: Person) {
         var data = app.library
@@ -252,5 +349,29 @@ struct FamilyPage: View {
         data.people[i].archived.toggle()
         let identity = app.index.id
         Task { await app.commit(data, toast: person.archived ? "Profile restored" : "Profile archived", expected: identity) }
+    }
+}
+
+private struct FamilyCardStyle: ButtonStyle {
+    let selected:Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(Feedback(selected:selected,pressed:configuration.isPressed))
+    }
+
+    private struct Feedback: ViewModifier {
+        let selected:Bool
+        let pressed:Bool
+        @State private var hover = false
+        @Environment(\.isEnabled) private var enabled
+        func body(content:Content) -> some View {
+            let bounds = RoundedRectangle(cornerRadius:Palette.radius,style:.continuous)
+            let active = enabled && (pressed || hover)
+            content.contentShape(bounds)
+                .overlay {
+                    bounds.fill(Palette.mint.opacity(active ? (pressed ? 0.09 : 0.035) : 0))
+                        .strokeBorder(Palette.mint.opacity(active ? 0.68 : selected ? 0.42 : 0),lineWidth:1.2)
+                        .allowsHitTesting(false)
+                }.onHover { hover = $0 }
+        }
     }
 }

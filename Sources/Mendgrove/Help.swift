@@ -62,7 +62,7 @@ struct HelpPanel: View {
                         Text(topic.rawValue).font(.rounded(23,.bold)).accessibilityAddTraits(.isHeader)
                         instructions
                         if let page = topic.page {
-                            if topic == .start && app.isSample && !app.hasUserLibrary {
+                            if topic == .start && app.isSample && !app.previewOnly && !app.hasUserLibrary {
                                 Button("Start my library") { app.present(.start([])) }.buttonStyle(ActionButtonStyle())
                             } else {
                                 TextAction("Open \(page.rawValue)",symbol:"chevron.right") { app.dismiss(); app.navigate(page) }
@@ -74,7 +74,7 @@ struct HelpPanel: View {
             PanelFooter(cancel:"Done") {
                 HStack(spacing:5) {
                     MendgroveLogo(side:20)
-                    Text("Mendgrove " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2")).smallLabel()
+                    Text(AppBuild.name + " " + AppBuild.current.version).smallLabel()
                 }
             }
         }.frame(width:min(sheetWidth,748),height:min(sheetHeight,626)).background(Palette.canvas)
@@ -84,8 +84,8 @@ struct HelpPanel: View {
         switch topic {
         case .start:
             block("Explore with a sample", "Alex and the other sample profiles are fictional. Try editing a record or making a chart. Sample changes disappear when you leave. Start your own library before entering personal information.")
-            block("Add your family", "Start with your own name. In Family, choose Add member for each person you help. Use the profile at the top of the sidebar to switch. Search, documents and charts follow that person.")
-            block("Read a health summary", "Open Overview for the selected person. Select Sources below the greeting to check the highlights against saved entries. Look for the date on each source. An older result may be the most recent one on file.")
+            block("Add your family", "Choose Add member in Family and enter a name and relationship. Select a card to open an overview. To stay in a section like Lab results, switch people using the name above the sidebar.")
+            block("Read a health summary", "Select a highlight on Overview to open the original record, report or chart. Choose Sources to check dates and details together. The newest result available may be several years old.")
             block("Keep one library on this Mac", "Each save goes straight to this Mac. Anyone using your Mac login can open all profiles. Archiving hides a profile from the switcher while keeping its records.")
             block("Find something", "Press ⌘K and type a name, clinic, tag or phrase. Search includes text on scanned pages. Choose a result to open its record or source page.")
         case .files:
@@ -119,7 +119,7 @@ struct HelpPanel: View {
             block("Use the lab’s limits", "Enter limits only when the report supplies them. Type > for a strict lower limit or < for a strict upper limit. The chart shows a common reference when exact readings share the same limits. Results with a qualifier, such as <5, stay in the table and out of arithmetic.")
             block("Interpretation", "A flag is a comparison with the recorded limits. Ask your clinician what a result means for you.")
         case .calendar:
-            block("Plan a visit or task", "Add an appointment or task and set a repeat interval if needed. Completing a repeating item creates the next occurrence. Use the family view to see everyone’s open items together.")
+            block("Plan a visit or task", "Open Family → Family calendar for everyone’s plans. Choose a day, then Appointment or Task and select a person. Completing a repeating item creates the next occurrence.")
             block("Get alerts in Calendar", "Mendgrove doesn’t send notifications. Export an event, open it in Calendar and set an alert there. Changes in either app stay separate.")
             block("Keep a medication list", "Copy the instructions from the label or your clinician. Optional times add check-ins for each day. Mark a dose as taken or skipped to record what happened. An empty check-in is unlogged.")
         case .visits:
@@ -137,7 +137,7 @@ struct HelpPanel: View {
             block("Write a draft", "Choose Write to select up to 12 records for one person. Review and edit the excerpts and request. Drafting starts when you ask. Check every draft against the sources before saving it as a note.")
             block("Search options", "Choose Options to use just the records, Apple Intelligence, or a local server. English text matching is optional. When Apple offers the language data for download, choose Download to request it. Regular word and phrase searches still work without it.")
             block("Apple Intelligence", "On eligible Macs with macOS 26 or later, enable Apple Intelligence in System Settings. The built-in model can organize notes and prepare questions. OCR and charts work independently.")
-            block("Ollama or LM Studio", "Run a model locally, start the server on its default port and refresh the model list in Assistant. Confirm the server uses a downloaded model and has cloud forwarding turned off. Mendgrove connects to the server on this Mac.")
+            block("Ollama or LM Studio", "Run a model locally, start the server on its default port and refresh the model list in Ask Mendgrove. Confirm the server uses a downloaded model and has cloud forwarding turned off. Mendgrove connects to the server on this Mac.")
             block("Check the original", "Models can invent details or miss context. Use the assistant to organize information. Consult a clinician for medical decisions.")
         case .move:
             block("Export a complete copy", "In Library & backups, choose Export library. Save the .mendgrove file somewhere you can reach even if this Mac fails. It includes all profiles, originals, archived records and Recently deleted.")
@@ -147,7 +147,7 @@ struct HelpPanel: View {
             block("Pick one working copy", "Libraries don’t sync or merge. Export again before moving to the other Mac so you have your latest changes.")
         case .keys:
             shortcut("Search this profile","⌘ K")
-            shortcut("Open Assistant","⌘ J")
+            shortcut("Ask Mendgrove","⌘ J")
             shortcut("Ask a question","⌘ Return")
             shortcut("Import files","⌘ I")
             shortcut("Paste a scan or photo","⇧ ⌘ V")

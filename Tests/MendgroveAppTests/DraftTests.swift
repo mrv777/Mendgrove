@@ -82,7 +82,7 @@ final class DraftTests:XCTestCase {
         let pages = SectionPage.allCases.compactMap(\.shortcut)
         XCTAssertEqual(Set(pages).count,pages.count)
         XCTAssertEqual(pages.count,12)
-        XCTAssertEqual(pages.count,SectionPage.primary.count + SectionPage.tools.count)
+        XCTAssertEqual(pages.count,SectionPage.primary.count + SectionPage.records.count + SectionPage.care.count)
         XCTAssertEqual(SectionPage.assistant.shortcut?.key.character,"j")
         XCTAssertTrue(SectionPage.assistant.helpTag.contains("⌘J"))
     }

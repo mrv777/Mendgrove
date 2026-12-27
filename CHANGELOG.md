@@ -1,5 +1,13 @@
 # What’s new in Mendgrove
 
+## 1.2.2 · Build 5 · Family navigation and health summaries
+
+- **Read highlights one at a time.** Select any line in Health summary to open the matching record, chart or lab report. Choose **Sources** for the dates and supporting details.
+- **Switch people in place.** Change profiles in the sidebar to keep browsing the same section with that person’s records. For an overview, choose a card in **Family**.
+- **Start with two fields.** Enter a name and relationship. The photo, health details and contacts can wait.
+- **Plan for everyone.** Open **Family calendar** from the shared agenda, choose a date and select who a new appointment or task is for. Opening someone’s item keeps the shared date and filters.
+- **Try it separately.** The optional sample-only preview has its own settings. Changes disappear when you quit. The standard app uses the existing library format.
+
 ## 1.2.1 · Build 4 · First public source
 
 - **Find the right result.** Chart links follow the visible date range. Reports without a recorded source stay separate. Watch averages skip days with conflicting readings.

@@ -33,7 +33,9 @@ struct StoragePage: View {
                             .foregroundStyle(Palette.text).wrapText()
                     }
                     Spacer()
-                    if app.isSample {
+                    if app.previewOnly {
+                        Badge("Preview",tint:Palette.mint)
+                    } else if app.isSample {
                         if !listed {
                             ProgressView().controlSize(.small)
                         } else if let location = current {
@@ -70,7 +72,7 @@ struct StoragePage: View {
                         .help(app.isSample ? "Start a personal library to back it up." : "Save a complete .mendgrove file")
                 }
                 task("Restore from a file", "Choose a .mendgrove backup to check its contents and open it as a separate local library.", "square.and.arrow.down", Palette.mint) {
-                    Button("Restore library…") { app.present(.restore(nil)) }.buttonStyle(ActionButtonStyle(filled:false))
+                    Button("Restore library…") { app.present(.restore(nil)) }.buttonStyle(ActionButtonStyle(filled:false)).disabled(app.previewOnly)
                 }
             }
             if !locations.isEmpty {
@@ -98,7 +100,7 @@ struct StoragePage: View {
                     capability("Text recognition",support.vision.isEmpty ? "Apple Vision" : support.vision.joined(separator:"  ·  "),"doc.viewfinder")
                     capability("Image processing",support.graphics.map { "\($0)  ·  Metal" } ?? "Core Image  ·  CPU","photo")
                     capability("Apple Intelligence",support.appleModel ?? "On-device model available","sparkles")
-                    Text("These are the processors available to Vision. macOS chooses which to use for each request. The assistant runs only when you ask.").smallLabel().wrapText()
+                    Text("macOS chooses which processors to use. You can turn automatic summaries on or off in Ask Mendgrove → Options.").smallLabel().wrapText()
                 } else { ProgressView().controlSize(.small) }
                 Divider()
                 SearchCapability()

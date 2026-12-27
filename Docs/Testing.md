@@ -26,6 +26,8 @@ For native interface checks, run these from the project root after the debug tes
 ```sh
 .build/debug/Mendgrove --sample --window-check
 ./Scripts/review.sh home timeline labs compare watch family prep
+./Scripts/review.sh pair profiles shared newmember --narrow
+./Scripts/review.sh extended profiles family shared --preview --dark
 ./Scripts/review.sh archive documents markdown study --narrow
 ./Scripts/review.sh transferlinked storage updates --narrow
 ./Scripts/review.sh home watch archive study --dark
@@ -39,6 +41,10 @@ xcrun swift Scripts/CheckSymbols.swift
 ```
 
 The geometric CT fixture and the review commands are excluded from release builds. The review runner uses saved facts by default. With `--summary-ai` it requests the actual on-device model on the sample profiles. Use `--sources` to inspect the supporting rows and `--summary-unavailable` for a simulated unavailable model. The native window check sends hover phases directly to the rendered chart handler. It verifies the first and last readings, the position of the value card, and clearing outside the plot and on exit. Manually check physical pointer tracking as well. The static previews can force a pointer position or simulate an unavailable model.
+
+### Standalone preview
+
+Run `./Scripts/package.sh --preview` to build **dist/Preview/Mendgrove Preview.app**. It has its own bundle identifier and settings, opens an in-memory sample and does not register for library files. Try adding a fictional person, opening another person’s appointment and switching profiles while browsing Lab results. Quit and reopen to reset the sample edits. Use the regular build to test importing and restoring files.
 
 ### Assistant checks
 
@@ -56,6 +62,8 @@ Use the sample household. For records with private information, keep optional mo
 - Check the model settings on a compatible Mac, with generation off and with the sample missing-model state. The missing-state preview uses a fixture. The model was already present on the verification Mac. A fresh asset download was not exercised.
 
 ## Representative local results
+
+Mendgrove 1.2.2 passed 539 debug tests and 536 release tests with hardware and local server fixtures enabled. The release suite ran from a clean extraction of the source archive. The native window check covered profile switching, opening another person’s appointment, creating a family appointment from the File menu and inspecting both ends of a chart.
 
 Mendgrove 1.2.1 passed 531 debug tests and 528 release tests with hardware and local server fixtures enabled. Three debug tests cover the synthetic CT viewer and isolation of the screenshot tool. The release tests ran from a fresh extraction of the reviewed source package on Apple silicon with macOS 26 and Xcode 26.6. These are two local runs with synthetic data, before and after the final review of record transfers and search. The second run overlapped another build. Timing varies with the processor, filesystem cache, and other work on the Mac.
 

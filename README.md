@@ -48,6 +48,8 @@ Press **⌘J** and ask **“What changed between my last two lab reports?”** S
 open dist/Mendgrove.app
 ```
 
+For a separate app that only opens fictional records, run `./Scripts/package.sh --preview` and open **dist/Preview/Mendgrove Preview.app**. It forgets edits when you quit.
+
 The first build downloads and verifies [libjpeg-turbo](Design/JPEG/LICENSE.md). Review the [build scripts](Scripts) before running them. The wrapper disables the SwiftPM sandbox. The app is signed for local use.
 
 **Your records** stay in a local library. Anyone with your Mac login can read all profiles. Choose **File → Export Library** and set a password to [protect your backup](Docs/Vault.md). Restoring creates a separate local copy without a password.

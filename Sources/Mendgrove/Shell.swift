@@ -26,12 +26,12 @@ struct MendgroveApp: App {
         let args = CommandLine.arguments
         if args.contains("--sample") && args.contains("--window-check") { return ReviewRunner.sampleSession() }
         #endif
-        return Session()
+        return Session(previewOnly:AppBuild.previewOnly)
     }()
     @StateObject private var menus = MenuState()
     @AppStorage("appearance") var appearance = "System"
     var body: some Scene {
-        Window("Mendgrove", id: "main") {
+        Window(AppBuild.name, id: "main") {
             AppRoot().environment(app)
                 .defaultAppStorage(app.preferences ?? .standard)
                 .onChange(of:CommandStatus(app), initial:true) { _,next in menus.publish(next) }
@@ -155,7 +155,8 @@ struct Sidebar: View {
     @State private var profiles = false
     var body: some View {
         GeometryReader { geo in
-            sidebar(compact: geo.size.height < 735, small: geo.size.height < 660 || (geo.size.height < 690 && !app.index.trash.isEmpty))
+            let room = geo.size.height + (app.isSample ? 0 : 71) - (app.index.trash.isEmpty ? 0 : 36)
+            sidebar(compact: room < 766, small: room < 704)
         }
     }
     private func sidebar(compact: Bool, small: Bool) -> some View {
@@ -175,33 +176,50 @@ struct Sidebar: View {
                     Spacer(minLength: 2)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 11,weight:.semibold)).foregroundStyle(.secondary)
                 }.padding(small ? 7 : 10).contentShape(Rectangle()).background(.primary.opacity(0.046),in:RoundedRectangle(cornerRadius: 15,style: .continuous))
-            }.buttonStyle(.plain).help("Switch profile").accessibilityLabel("Switch profile, \(app.person.name), \(app.person.relationship)").padding(.horizontal, 13).padding(.bottom,small ? 0 : 7)
+            }.clickable().help("\(app.person.name) · Switch profiles or manage your family").accessibilityLabel("Switch profile, \(app.person.name), \(app.person.relationship)").padding(.horizontal, 13).padding(.bottom,small ? 0 : 7)
                 .popover(isPresented: $profiles, arrowEdge: .trailing) {
                     ProfileMenu(isPresented: $profiles).environment(app)
                 }
             ScrollViewReader { proxy in
                 List(selection: Binding<SectionPage?>(get: { app.selectedPage }, set: { if let page = $0, page != app.selectedPage { app.navigate(page) } })) {
                     if small {
-                        ForEach(SectionPage.primary + SectionPage.tools) { page in
-                            item(page,compact:true).listRowInsets(EdgeInsets(top:2,leading:6,bottom:2,trailing:6))
+                        ForEach(SectionPage.primary + SectionPage.records + SectionPage.care) { page in
+                            let groupStart = page == SectionPage.records.first || page == SectionPage.care.first
+                            item(page,compact:true)
+                                .listRowInsets(EdgeInsets(top:groupStart ? 6 : 1,leading:6,bottom:1,trailing:6))
                         }
                     } else {
-                        Section("Health") {
-                            ForEach(SectionPage.primary) { page in item(page,compact:compact) }
+                        ForEach(SectionPage.primary) { page in item(page,compact:compact) }
+                        Section("Records") {
+                            ForEach(SectionPage.records) { page in item(page,compact:compact) }
                         }
                         Section("Care") {
-                            ForEach(SectionPage.tools) { page in item(page,compact:compact) }
+                            ForEach(SectionPage.care) { page in item(page,compact:compact) }
                         }
                     }
                 }.listStyle(.sidebar).scrollContentBackground(.hidden)
-                .environment(\.defaultMinListRowHeight, small ? 24 : compact ? 27 : 31)
+                .environment(\.defaultMinListRowHeight, small ? 23 : compact ? 27 : 31)
                 .controlSize(small ? .small : .regular)
                 .onChange(of:app.selectedPage,initial:true) { _,page in
-                    if page != .trash && page != .storage { proxy.scrollTo(page,anchor:page == .assistant ? .bottom : nil) }
+                    if page != .trash && page != .storage { proxy.scrollTo(page) }
                 }
             }
             VStack(spacing: 6) {
-                if app.isSample {
+                if app.previewOnly {
+                    VStack(alignment:.leading,spacing:6) {
+                        Label("Sample preview",systemImage:"person.2.fill").font(.system(size:13,weight:.semibold))
+                        Text("Edits reset when you quit.").smallLabel().lineLimit(1).minimumScaleFactor(0.9)
+                        if !small || app.index.trash.isEmpty {
+                            TextAction("What’s new",symbol:"chevron.right") { app.present(.changes) }
+                        }
+                    }.frame(maxWidth:.infinity,alignment:.leading).padding(compact ? 9 : 13)
+                        .background(Palette.mint.opacity(0.075),in:RoundedRectangle(cornerRadius:15))
+                } else if app.isSample && small && !app.index.trash.isEmpty {
+                    Button { leaveSample() } label: {
+                        Text(app.hasUserLibrary ? "Leave sample" : "Start my library").frame(maxWidth:.infinity)
+                    }.buttonStyle(ActionButtonStyle(compact:true))
+                        .help("Leave the sample. Its changes are temporary.")
+                } else if app.isSample {
                     VStack(alignment: .leading, spacing: compact ? 6 : 8) {
                         if compact {
                             Text("Sample · Changes aren’t saved").font(.system(size:11.5,weight:.medium)).foregroundStyle(Palette.text).lineLimit(1).minimumScaleFactor(0.90)
@@ -209,9 +227,7 @@ struct Sidebar: View {
                             Label("Sample family",systemImage: "person.2").font(.system(size: 13,weight: .semibold))
                             Text("Changes here are temporary.").font(.system(size: 11.5)).foregroundStyle(Palette.text).wrapText()
                         }
-                        Button {
-                            if let url = try? app.repo.current() { app.open(url) } else { app.present(.start([])) }
-                        } label: {
+                        Button { leaveSample() } label: {
                             Text(app.hasUserLibrary ? "Open my library" : "Start my library").frame(maxWidth: .infinity)
                         }.buttonStyle(ActionButtonStyle(compact: true))
                     }.padding(compact ? 8 : 13).background(Palette.mint.opacity(0.075), in: RoundedRectangle(cornerRadius: 17))
@@ -221,6 +237,9 @@ struct Sidebar: View {
                 bottomItem(.storage)
             }.padding(.horizontal, 13).padding(.bottom, small ? 5 : 13)
         }
+    }
+    private func leaveSample() {
+        if let url = try? app.repo.current() { app.open(url) } else { app.present(.start([])) }
     }
     func item(_ page: SectionPage, compact:Bool) -> some View {
         Label {
@@ -245,70 +264,129 @@ struct Sidebar: View {
 struct ProfileMenu: View {
     @Environment(Session.self) var app
     @Binding var isPresented: Bool
+    @State private var query = ""
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Switch profile").font(.headline).padding(.horizontal, 8).padding(.vertical,6)
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(app.library.active) { person in
-                        Button {
-                            isPresented = false
-                            app.switchProfile(person.id)
-                        } label: {
-                            HStack(spacing:10) {
-                                Avatar(person: person, size: 35)
-                                VStack(alignment:.leading,spacing:3) {
-                                    Text(person.name).font(.system(size: 13, weight: .semibold))
-                                    Text(person.relationship).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if person.id == app.person.id { Image(systemName:"checkmark").foregroundStyle(Palette.mint).fontWeight(.bold) }
-                            }.padding(7)
-                        }.clickable()
+        let members = app.library.active
+        let results = Self.matches(members,query:query)
+        VStack(alignment:.leading,spacing:5) {
+            Text("Switch profile").font(.headline).padding(.horizontal,8).padding(.vertical,6)
+            if members.count > 6 {
+                TextField("Find a person",text:$query)
+                    .textFieldStyle(.roundedBorder).padding(.horizontal,5)
+                    .onSubmit { if results.count == 1, let person = results.first { open(person) } }
+            }
+            if members.count > 6 {
+                ScrollView {
+                    LazyVStack(spacing:2) {
+                        if results.isEmpty { Text("No matching profiles").foregroundStyle(Palette.text).padding() }
+                        ForEach(results) { person in row(person) }
                     }
+                }.frame(height:310)
+            } else {
+                VStack(spacing:2) {
+                    ForEach(members) { person in row(person) }
                 }
-            }.frame(height: CGFloat(min(6, app.library.active.count))*52)
+            }
             Divider()
-            Button { isPresented = false; app.newPerson() } label: { Label("Add family member",systemImage:"person.badge.plus").padding(7) }.clickable()
-            Button { isPresented = false; app.navigate(.family) } label: { Label("Manage family",systemImage:"person.2").padding(7) }.clickable()
-        }.frame(width: 224).padding(11)
+            Button { isPresented = false; app.newPerson() } label: {
+                Label("Add family member",systemImage:"person.badge.plus")
+                    .frame(maxWidth:.infinity,alignment:.leading).padding(7)
+            }.clickable()
+            Button { isPresented = false; app.go(.family) } label: {
+                Label("Manage family",systemImage:"person.2")
+                    .frame(maxWidth:.infinity,alignment:.leading).padding(7)
+            }.clickable()
+        }.frame(width:264).padding(11)
+    }
+
+    static func matches(_ members:[Person], query:String) -> [Person] {
+        let key = query.keyForm
+        guard !key.isEmpty else { return members }
+        return members.filter { $0.name.keyForm.contains(key) || $0.relationship.keyForm.contains(key) }
+    }
+
+    private func open(_ person:Person) {
+        isPresented = false
+        app.switchProfile(person.id)
+    }
+
+    private func row(_ person:Person) -> some View {
+        let selected = person.id == app.person.id
+        let subtitle = [person.relationship,person.age].compactMap { $0 }.joined(separator:"  ·  ")
+        return Button { open(person) } label: {
+            HStack(spacing:10) {
+                Avatar(person:person,size:35)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(person.name).font(.system(size:13,weight:.semibold)).lineLimit(2).wrapText()
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength:1)
+                if selected { Image(systemName:"checkmark").foregroundStyle(Palette.mint).fontWeight(.bold) }
+            }.padding(7)
+        }.clickable()
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(selected ? "\(person.name) is the current profile" :
+                "Open \(person.name)’s \(app.selectedPage.afterProfileSwitch.rawValue.lowercased())")
     }
 }
 
 struct AppTools: ToolbarContent {
     @Environment(Session.self) var app
     var body: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Button { app.go(.assistant) } label: { Label("Ask Mendgrove",systemImage:"sparkles") }
-                .help("Ask about \(app.person.name)’s records (⌘J)")
+        if app.columnVisibility == .detailOnly && app.selectedPage != .assistant {
+            ToolbarItem(placement: .primaryAction) {
+                Button { app.go(.assistant) } label: { Label("Ask Mendgrove",systemImage:"sparkles") }
+                    .help("Ask about \(app.person.name)’s records (⌘J)")
+            }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button { app.present(.search) } label: { Label("Search",systemImage:"magnifyingglass") }
+            Button { app.present(.search) } label: { Label("Search",systemImage:"magnifyingglass").labelStyle(.titleAndIcon) }
                 .help("Search \(app.person.name)’s records (⌘K)")
         }
-        ToolbarItem(placement: .primaryAction) {
-            Button { app.chooseFiles() } label: { Label("Import",systemImage:"square.and.arrow.down") }.help("Import documents and data (⌘I)")
+        if !app.previewOnly {
+            ToolbarItem(placement: .primaryAction) {
+                Button { app.chooseFiles() } label: { Label("Import",systemImage:"square.and.arrow.down").labelStyle(.titleAndIcon) }
+                    .help("Import documents and data for \(app.person.name) (⌘I)")
+            }
         }
         ToolbarItem(placement: .primaryAction) {
             Menu {
-                Button { app.new(.measurement) } label: { Label("Measurement",systemImage:Kind.measurement.symbol) }
-                Button { app.addLab() } label: { Label("Lab result",systemImage:SectionPage.labs.symbol) }
-                Button { app.new(.labText) } label: { Label("Text lab result",systemImage:"text.alignleft") }
-                Button { app.present(.group(.pressure,"")) } label: { Label("Blood pressure and pulse",systemImage:"heart.fill") }
-                Button { app.present(.group(.custom,"")) } label: { Label("Multiple measurements",systemImage:"tablecells") }
-                Divider()
-                ForEach([Kind.document, .visit, .medication, .appointment, .reminder, .symptom, .note]) { kind in
-                    Button { app.new(kind) } label: { Label(kind.label, systemImage: kind.symbol) }
-                }
-                Menu("More records") {
-                    ForEach(Kind.health.filter { ![.note,.symptom,.visit].contains($0) }) { kind in
-                        Button { app.new(kind) } label: { Label(kind.label, systemImage: kind.symbol) }
+                Section(app.isFamilyCalendar ? "Add a record" : "For \(app.person.name)") {
+                    ForEach([Kind.note, .visit, .appointment, .reminder, .medication, .symptom]) { kind in
+                        add(kind)
                     }
                 }
+                Section {
+                    add(.measurement)
+                    Button { app.addLab() } label: { Label("Lab result",systemImage:SectionPage.labs.symbol) }
+                    Menu {
+                        Button { app.present(.group(.pressure,"")) } label: { Label("Blood pressure and pulse",systemImage:"heart.fill") }
+                        Button { app.present(.group(.custom,"")) } label: { Label("Multiple measurements",systemImage:"tablecells") }
+                        add(.labText)
+                    } label: { Label("More readings",systemImage:"chart.xyaxis.line") }
+                    Menu {
+                        ForEach(Kind.health.filter { ![.note,.symptom,.visit].contains($0) }) { kind in add(kind) }
+                    } label: { Label("Health details",systemImage:SectionPage.details.symbol) }
+                }
                 Divider()
-                Button { app.newPerson() } label: { Label("Family member", systemImage:"person.badge.plus") }
+                if !app.previewOnly {
+                    Button { app.chooseFiles() } label: { Label("Import files…",systemImage:"square.and.arrow.down") }
+                }
+                Button { app.newPerson() } label: { Label("Family member…",systemImage:"person.badge.plus") }
             } label: { Label("Add",systemImage:"plus").labelStyle(.titleAndIcon) }
-                .help("Add to \(app.person.name)’s records")
+                .help(app.isFamilyCalendar ? "Choose a person for appointments and tasks. Other records go to \(app.person.name)." :
+                      "Add to \(app.person.name)’s records")
+        }
+    }
+
+    @ViewBuilder private func add(_ kind:Kind) -> some View {
+        if kind.isPlanned && app.isFamilyCalendar {
+            Menu {
+                PlanOwners(profiles:app.profileChoices) { app.addPlan(kind,for:$0) }
+            } label: { Label(kind.label,systemImage:kind.symbol) }
+        } else {
+            Button { app.addFromMenu(kind) } label: { Label(kind.label,systemImage:kind.symbol) }
         }
     }
 }

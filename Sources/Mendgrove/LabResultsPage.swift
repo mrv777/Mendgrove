@@ -181,9 +181,11 @@ struct LabResultsPage: View {
                 }.buttonStyle(ActionButtonStyle(filled: false, compact: layout.compact))
                     .help(comparing ? "Return to a single report" : "Choose two reports to compare side by side")
             }
-            Button { app.chooseFiles() } label: {
-                Label("Import", systemImage: "square.and.arrow.down")
-            }.buttonStyle(ActionButtonStyle(filled: false, compact: layout.compact))
+            if !app.previewOnly {
+                Button { app.chooseFiles() } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                }.buttonStyle(ActionButtonStyle(filled:false,compact:layout.compact))
+            }
             Button { showingAdd.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "plus")
@@ -195,9 +197,11 @@ struct LabResultsPage: View {
                     VStack(alignment: .leading, spacing: 4) {
                         addOption("Numeric result", "Number, unit and reference limits", "number", Palette.mint) { app.addLab() }
                         addOption("Text result", "A finding such as “Not detected”", "text.alignleft", Palette.indigo) { app.new(.labText) }
-                        Divider().padding(.horizontal, 7)
-                        addOption("Import health data", "Choose an export or paste a CSV", "tablecells", Palette.blue) {
-                            app.present(.structured(nil))
+                        if !app.previewOnly {
+                            Divider().padding(.horizontal, 7)
+                            addOption("Import health data", "Choose an export or paste a CSV", "tablecells", Palette.blue) {
+                                app.present(.structured(nil))
+                            }
                         }
                     }.frame(width: 272).padding(10)
                 }
@@ -338,7 +342,7 @@ struct LabResultsPage: View {
     private func introduction(_ history: LabReportIndex) -> some View {
         EmptyMessage("testtube.2", "Start a lab history",
                      history.unlinkedDocuments.isEmpty
-                     ? "Import a lab report, or enter a number or text result. Keep each test’s units and reference limits with the original."
+                     ? "Enter a number or text result. Keep each test’s units and reference limits with the original."
                      : "Open a lab document below to review it and add linked results.") {
             TextAction("Add a number", symbol: "plus") { app.addLab() }
             TextAction("Add text", symbol: "plus") { app.new(.labText) }

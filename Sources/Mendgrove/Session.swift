@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 enum SectionPage: String, Identifiable, CaseIterable, Hashable {
     case home = "Overview", timeline = "Timeline", labs = "Lab results", trends = "Measurements", watch = "Watch data", documents = "Documents"
     case medications = "Medications", details = "Health details", planner = "Care calendar", family = "Family"
-    case prep = "Visit prep", assistant = "Assistant", trash = "Recently deleted", storage = "Library & backups"
+    case prep = "Visit prep", assistant = "Ask Mendgrove", trash = "Recently deleted", storage = "Library & backups"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -37,8 +37,18 @@ enum SectionPage: String, Identifiable, CaseIterable, Hashable {
         case .trash, .storage: .secondary
         }
     }
-    static let primary: [Self] = [.home, .timeline, .labs, .trends, .watch, .documents, .medications, .details]
-    static let tools: [Self] = [.planner, .family, .prep, .assistant]
+    static let primary: [Self] = [.home, .assistant, .family]
+    static let records: [Self] = [.timeline, .documents, .labs, .trends, .watch]
+    static let care: [Self] = [.medications, .details, .planner, .prep]
+
+    /// Stay in the same collection, with a fresh selection for the new person.
+    /// Library-wide pages, deleted items and drafts are not browsing contexts.
+    var afterProfileSwitch: Self {
+        switch self {
+        case .timeline, .documents, .labs, .trends, .watch, .medications, .details, .planner: self
+        case .home, .assistant, .family, .storage, .trash, .prep: .home
+        }
+    }
 }
 
 enum Panel {
@@ -79,6 +89,7 @@ struct Notice: Identifiable {
 @MainActor @Observable
 final class Session {
     let repo: Repository
+    let previewOnly: Bool
     var state: LoadedLibrary
     // A library can have only one writer. Selecting another person may
     // supersede a selection but can never race an open, save, or restore.
@@ -112,7 +123,7 @@ final class Session {
     var watchEnd: Date?
     var focusMetric: MetricKey?
     var timelineFilter: Kind?
-    var selectedDay: Date?
+    var calendarView = CalendarViewState()
     var assistantSources: Set<UUID> = []
     var askLaunch: AskLaunch?
     var pageToken = UUID()
@@ -128,12 +139,17 @@ final class Session {
     @ObservationIgnored private var selections: Task<Void, Never>?
 
     let preferences: UserDefaults?
-    init(repo: Repository = Repository(), preferences:UserDefaults? = .standard, initial:LoadedLibrary? = nil) {
-        self.repo = repo
+    init(repo: Repository = Repository(), preferences:UserDefaults? = .standard, initial:LoadedLibrary? = nil, previewOnly:Bool = false) {
+        self.previewOnly = previewOnly
+        // The preview never enumerates, opens or stores personal libraries.
+        // Its bundle also has a separate UserDefaults domain and no document types.
+        self.repo = previewOnly ? Repository(directory:FileManager.default.temporaryDirectory
+            .appendingPathComponent("MendgrovePreview-\(UUID())",isDirectory:true)) : repo
         self.preferences = preferences
         self.overviewAssistant = OverviewAssistant(preferences:preferences)
-        state = initial ?? LoadedLibrary(library: Library(people: [Person("New profile")]))
-        if initial != nil { phase = .ready }
+        let start = previewOnly ? nil : initial
+        state = start ?? LoadedLibrary(library: Library(people: [Person("New profile")]))
+        if start != nil { phase = .ready }
     }
 
     var person: Person { state.selected }
@@ -150,17 +166,17 @@ final class Session {
         navigate(page)
     }
     func switchProfile(_ id: UUID) {
-        guard person.id != id || changingProfile else { return }
-        choose(id)
+        guard !showSheet, sheetWindows.isEmpty, person.id != id || changingProfile else { return }
+        choose(id, page:selectedPage.afterProfileSwitch)
     }
     var persistentID: String? { state.url?.lastPathComponent }
-    var hasUserLibrary: Bool { (try? repo.locations().isEmpty) == false }
+    var hasUserLibrary: Bool { !previewOnly && (try? repo.locations().isEmpty) == false }
 
     func start() async {
         guard phase == .notStarted else { return }
         phase = .starting
         do {
-            let forceSample = CommandLine.arguments.contains("--sample")
+            let forceSample = previewOnly || CommandLine.arguments.contains("--sample")
             if !forceSample, let url = try repo.current() {
                 let selected = preferences?.string(forKey: "profile-" + url.lastPathComponent).flatMap(UUID.init(uuidString:))
                 state = try await repo.open(url, selectedID: selected)
@@ -180,7 +196,8 @@ final class Session {
     func navigate(_ page: SectionPage, metric: MetricKey? = nil, filter: Kind? = nil, assistant: Set<UUID> = [], lab: UUID? = nil) {
         selectedPage = page; focusLab = lab; focusMetric = metric; timelineFilter = filter
         firstReport = nil; secondReport = nil; watchEnd = nil
-        selectedDay = nil; assistantSources = assistant; askLaunch = nil
+        calendarView = CalendarViewState()
+        assistantSources = assistant; askLaunch = nil
         pageToken = UUID()
     }
     func ask(_ question:String = "", records:Set<UUID> = [],page:Int? = nil, submit:Bool = false, draft:Bool = false) {
@@ -198,17 +215,40 @@ final class Session {
     func openLabs(_ primary:UUID, comparing other:UUID? = nil) {
         navigate(.labs); firstReport = primary; secondReport = other
     }
+    func openFamilyCalendar() {
+        navigate(.planner)
+        if library.active.count > 1 { calendarView.scope = .family }
+    }
     func openWatch(through date:Date) {
         navigate(.watch); watchEnd = date
     }
-    func present(_ value: Panel) { panels = [PresentedPanel(value: value)] }
-    func push(_ value: Panel) { panels.append(PresentedPanel(value: value)) }
+    private func previewNotice() {
+        alert = "This preview uses fictional records. Open Mendgrove to import files or manage your library."
+    }
+    private func canPresent(_ value:Panel) -> Bool {
+        guard previewOnly else { return true }
+        switch value {
+        case .start, .startStudy, .files, .folder, .studyFiles, .watchFiles, .structured, .capture, .restore, .backup:
+            previewNotice()
+            return false
+        default: return true
+        }
+    }
+    func present(_ value: Panel) {
+        if canPresent(value) { panels = [PresentedPanel(value:value)] }
+    }
+    func push(_ value: Panel) {
+        if canPresent(value) { panels.append(PresentedPanel(value:value)) }
+    }
     func back() { if !panels.isEmpty { panels.removeLast() } }
     func dismiss() { panels = [] }
     func show(_ row: Record, page: Int? = nil) {
         let page = page ?? row.startingPage
         if row.personID == person.id { present(.detail(row.id, page)) }
-        else { choose(row.personID, page: .home, panel: .detail(row.id, page)) }
+        else {
+            let origin: SectionPage = selectedPage == .family || selectedPage == .planner ? selectedPage : .home
+            choose(row.personID, page:origin, panel:.detail(row.id, page))
+        }
     }
     func new(_ kind: Kind, date: Date = .now, source: Record? = nil, page: Int? = nil, metric: Record? = nil) {
         if kind == .document { chooseFiles(); return }
@@ -228,8 +268,8 @@ final class Session {
         present(.edit(result))
     }
     func newPerson() {
-        if isSample { present(.start([])) }
-        else { present(.person(Person(relationship: "Child", color: library.people.count % Palette.colors.count))) }
+        if isSample && !previewOnly { present(.start([])) }
+        else { present(.person(Person(relationship: "", color: library.people.count % Palette.colors.count))) }
     }
 
     func celebrate(_ message: String, icon: String = "checkmark.circle.fill") {
@@ -249,6 +289,10 @@ final class Session {
         dismiss()
         selections?.cancel()
         phase = .selecting(id)
+        // A shared agenda remains shared when opening another member’s item.
+        // Switching via the profile picker always starts a personal view.
+        let sharedCalendar = selectedPage == .planner && page == .planner &&
+            calendarView.scope == .family && panel != nil ? calendarView : nil
         let snapshot = state
         selections = Task {
             let next = await snapshot.selecting(id)
@@ -256,6 +300,7 @@ final class Session {
             state = next
             if let name = persistentID { preferences?.set(id.uuidString, forKey: "profile-" + name) }
             navigate(page)
+            if let sharedCalendar { calendarView = sharedCalendar }
             if page == .assistant,let question { askLaunch = AskLaunch(question:question) }
             phase = .ready
             selections = nil
@@ -338,6 +383,7 @@ final class Session {
     private func replaceLibrary(_ change: Phase.LibraryChange, review: Panel? = nil, notice: String? = nil,
                                 load: @escaping @MainActor () async throws -> LoadedLibrary) {
         guard phase == .ready || startupError != nil else { return }
+        if previewOnly, change != .sample { return }
         let before = phase
         phase = .replacing(change)
         Task {
@@ -367,7 +413,7 @@ final class Session {
         }
     }
     func restore(_ verified:VaultStore) async throws {
-        guard phase == .ready || startupError != nil else { throw LibraryError.stale }
+        guard !previewOnly, phase == .ready || startupError != nil else { throw LibraryError.stale }
         let before = phase
         phase = .replacing(.restoring)
         do {
@@ -384,15 +430,18 @@ final class Session {
         present(.capture(inputs))
     }
     func chooseStudy() {
+        guard !previewOnly else { previewNotice(); return }
         let files = Panels.open("Select a CT folder, DICOM slices or a Mendgrove study ZIP",multiple:true,folders:true)
         if !files.isEmpty { present(isSample ? .startStudy(files) : .studyFiles(files)) }
     }
     func chooseFiles() {
+        guard !previewOnly else { previewNotice(); return }
         let files = Panels.open("Import records", multiple:true,folders:true)
         if !files.isEmpty { receive(files) }
     }
     func receive(_ files: [URL]) {
         guard !files.isEmpty else { return }
+        if previewOnly { previewNotice(); return }
         if loading { queuedFiles += files; return }
         guard !showSheet && !saving && !changingProfile && sheetWindows.isEmpty else {
             alert = "Finish the current change before importing files."

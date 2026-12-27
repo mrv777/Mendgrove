@@ -1,53 +1,65 @@
 import SwiftUI
 import MendgroveCore
 
+/// The family agenda may open a sheet for another person. Keep the selected
+/// date and filters intact across that change of record owner.
+struct CalendarViewState: Equatable {
+    enum Scope { case person, family }
+    var scope: Scope = .person
+    var day: Date?
+    var month = Date.now
+    var category: Kind?
+    var completed = false
+    var limit = 30
+}
+
 struct CarePage: View {
     @Environment(Session.self) private var app
-    @State private var wholeFamily = false
-    @State private var selected: Date?
-    @State private var month = Date.now
-    @State private var category: Kind?
-    @State private var completed = false
-    @State private var count = 30
+    private var view: CalendarViewState { app.calendarView }
+    private var wholeFamily: Bool { view.scope == .family }
     private var calendar: Calendar { .current }
     private var records: [Record] {
         let family = app.state.family
         let rows: [Record]
         if wholeFamily {
-            rows = completed ? family.completed : family.upcoming
+            rows = view.completed ? family.completed : family.upcoming
         } else {
             let member = family[app.person.id]
-            rows = completed ? member.completed : member.upcoming
+            rows = view.completed ? member.completed : member.upcoming
         }
-        guard let category else { return rows }
+        guard let category = view.category else { return rows }
         return rows.filter { $0.kind == category }
     }
     private func planCount(_ id: UUID) -> Int {
         let member = app.state.family[id]
-        let plans = completed ? member.completed : member.upcoming
-        guard let category else { return plans.count }
+        let plans = view.completed ? member.completed : member.upcoming
+        guard let category = view.category else { return plans.count }
         return plans.lazy.filter { $0.kind == category }.count
     }
     var body: some View {
+        @Bindable var app = app
         let rows = records
-        let focus = selected.map { day in rows.filter { calendar.isDate($0.date,inSameDayAs:day) } } ?? rows
+        let focus = view.day.map { day in rows.filter { calendar.isDate($0.date,inSameDayAs:day) } } ?? rows
         PageFrame(spacing:18) {
             ScreenHeading("Care calendar",wholeFamily ? "Appointments and tasks across all active profiles." : "Appointments and tasks for \(app.person.name).") {
-                Button { add(.reminder) } label: { Label("Task",systemImage:"plus") }.buttonStyle(ActionButtonStyle(filled:false))
-                Button { add(.appointment) } label: { Label("Appointment",systemImage:"plus") }.buttonStyle(ActionButtonStyle())
+                addControl(.reminder)
+                addControl(.appointment)
             }
             HStack(spacing:15) {
-                Picker("View profiles",selection:$wholeFamily) {
-                    Text(app.person.firstName).tag(false)
-                    Text("Family").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width:190)
+                if app.library.active.count > 1 {
+                    Picker("View profiles",selection:$app.calendarView.scope) {
+                        Text(app.person.firstName).tag(CalendarViewState.Scope.person)
+                        Text("Family").tag(CalendarViewState.Scope.family)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width:190)
+                        .help("Show only \(app.person.name) or everyone in your family")
+                }
                 Spacer()
-                OptionMenu(category?.plural ?? "All items",icon:"line.3.horizontal.decrease") {
-                    Button("All items") { category = nil }
-                    Button("Appointments") { category = .appointment }
-                    Button("Tasks") { category = .reminder }
+                OptionMenu(view.category?.plural ?? "All items",icon:"line.3.horizontal.decrease") {
+                    Button("All items") { app.calendarView.category = nil }
+                    Button("Appointments") { app.calendarView.category = .appointment }
+                    Button("Tasks") { app.calendarView.category = .reminder }
                 }.frame(width:149)
-                Picker("Status",selection:$completed) {
+                Picker("Status",selection:$app.calendarView.completed) {
                     Text("Open").tag(false)
                     Text("Completed").tag(true)
                 }.pickerStyle(.segmented).labelsHidden().frame(width:182)
@@ -72,22 +84,20 @@ struct CarePage: View {
                     }
                 }.frame(minWidth:276,idealWidth:360,maxWidth:393)
                 VStack(alignment:.leading,spacing:10) {
-                    GroupTitle(selected?.fullDay ?? (completed ? "Completed" : "Agenda")) {
-                        if selected != nil { TextAction("All dates") { selected = nil } }
+                    GroupTitle(view.day?.fullDay ?? (view.completed ? "Completed" : "Agenda")) {
+                        if view.day != nil { TextAction("All dates") { app.calendarView.day = nil } }
                         else { Text(focus.count.formatted()).smallLabel() }
                     }
                     if focus.isEmpty {
-                        EmptyMessage("calendar",completed ? "No completed items" : "Nothing planned",selected == nil ? "Change a filter or choose a date." : "Choose another date to see its agenda.") {
-                            if !completed { TextAction("Add appointment") { add(.appointment) } }
-                        }
+                        EmptyMessage("calendar",view.completed ? "No completed items" : "Nothing planned",view.emptyHint)
                     } else {
                         LazyVStack(spacing:0) {
-                            ForEach(Array(focus.prefix(count))) { row in
+                            ForEach(Array(focus.prefix(view.limit))) { row in
                                 planningRow(row)
                                 if row.id != focus.last?.id { Divider() }
                             }
                         }
-                        if count < focus.count { TextAction("Show more") { count += 30 } }
+                        if view.limit < focus.count { TextAction("Show more") { app.calendarView.limit += 30 } }
                     }
                 }.surface(16).frame(minWidth:312,maxWidth:.infinity)
             }
@@ -95,14 +105,14 @@ struct CarePage: View {
         }
     }
     private func calendarCard(rows: [Record]) -> some View {
-        let start = calendar.dateInterval(of:.month,for:month)?.start ?? month
+        let start = calendar.dateInterval(of:.month,for:view.month)?.start ?? view.month
         let offset = (calendar.component(.weekday,from:start)-calendar.firstWeekday+7)%7
-        let days = calendar.range(of:.day,in:.month,for:month)?.count ?? 31
+        let days = calendar.range(of:.day,in:.month,for:view.month)?.count ?? 31
         let cells = 7*((days+offset+6)/7)
         let grouped = Dictionary(grouping:rows,by:{ calendar.startOfDay(for:$0.date) })
         return VStack(alignment:.leading,spacing:14) {
             HStack(spacing:9) {
-                Text(month.formatted(.dateTime.month(.wide).year())).font(.rounded(17,.bold)).lineLimit(1)
+                Text(view.month.formatted(.dateTime.month(.wide).year())).font(.rounded(17,.bold)).lineLimit(1)
                 Spacer(minLength:2)
                 Button { move(-1) } label: { Image(systemName:"chevron.left").padding(5) }.clickable().controlHelp("Previous month")
                 Button { move(1) } label: { Image(systemName:"chevron.right").padding(5) }.clickable().controlHelp("Next month")
@@ -118,16 +128,16 @@ struct CarePage: View {
                 }
             }
             HStack {
-                TextAction("Today") { month = app.now;selected = app.now }
+                TextAction("Today") { app.calendarView.month = app.now; app.calendarView.day = app.now }
                 Spacer()
-                if let selected { Text(selected.formatted(.dateTime.weekday(.wide))).smallLabel() }
+                if let selected = view.day { Text(selected.formatted(.dateTime.weekday(.wide))).smallLabel() }
             }
         }.surface(16)
     }
     func dayButton(_ day: Date, entries: [Record]) -> some View {
-        let on = selected.map { calendar.isDate(day,inSameDayAs:$0) } ?? false
+        let on = view.day.map { calendar.isDate(day,inSameDayAs:$0) } ?? false
         let today = calendar.isDateInToday(day)
-        return Button { selected = on ? nil : day } label: {
+        return Button { app.calendarView.day = on ? nil : day } label: {
             VStack(spacing:4) {
                 Text(day.formatted(.dateTime.day())).font(.system(size:13,weight:today || on ? .bold : .medium))
                     .foregroundStyle(on ? .white : today ? Palette.mint : Palette.ink)
@@ -175,12 +185,80 @@ struct CarePage: View {
         }.padding(.vertical,5)
     }
     func move(_ offset: Int) {
-        month = calendar.date(byAdding:.month,value:offset,to:month) ?? month
-        selected = nil
+        app.calendarView.month = calendar.date(byAdding:.month,value:offset,to:view.month) ?? view.month
+        app.calendarView.day = nil
     }
-    func add(_ kind: Kind) {
-        let day = selected ?? app.now
-        let time = selected != nil && !calendar.isDateInToday(day) ? Day.time(9*60,on:day) : app.now.addingTimeInterval(3600)
-        app.new(kind,date:time)
+    @ViewBuilder private func addControl(_ kind: Kind) -> some View {
+        if wholeFamily && app.library.active.count > 1 {
+            Menu {
+                PlanOwners(profiles:app.profileChoices) { app.addPlan(kind,for:$0) }
+            } label: {
+                Label(kind.label,systemImage:"plus")
+                    .font(.system(size:13,weight:.semibold))
+                    .foregroundStyle(Palette.mint)
+            }.menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+                .padding(.horizontal,14).frame(minHeight:35)
+                .background(Palette.mint.opacity(0.09),in:Capsule())
+                .controlHelp("Add \(kind.label.lowercased())","Choose who this \(kind.label.lowercased()) is for")
+        } else {
+            Button { app.addPlan(kind, for:app.person.id) } label: { Label(kind.label,systemImage:"plus") }
+                .buttonStyle(ActionButtonStyle(filled:kind == .appointment))
+                .help("Add a new \(kind.label.lowercased()) for \(app.person.name)")
+        }
+    }
+}
+
+struct PlanOwners:View {
+    let profiles:[ProfileChoice]
+    let select:(UUID) -> Void
+    var body:some View {
+        Section("Who is this for?") {
+            ForEach(profiles) { person in
+                Button(person.title) { select(person.id) }
+            }
+        }
+    }
+}
+
+extension CalendarViewState {
+    func newItemDate(now:Date, calendar:Calendar = .current) -> Date {
+        let next = now.addingTimeInterval(3600)
+        guard let day else { return next }
+        if calendar.isDate(day,inSameDayAs:now) {
+            // Keep a deliberate choice of today even in the last hour.
+            return calendar.isDate(day,inSameDayAs:next) ? next : now
+        }
+        return calendar.date(bySettingHour:9,minute:0,second:0,of:day) ?? day
+    }
+    var emptyHint:String {
+        if day != nil { return "Choose All dates to see the full agenda." }
+        if category != nil { return "Choose All items to see both appointments and tasks." }
+        return completed ? "Finished appointments and tasks will appear here." : "Add an appointment or task to see it here."
+    }
+}
+
+extension Session {
+    var isFamilyCalendar:Bool { selectedPage == .planner && calendarView.scope == .family }
+
+    /// File and toolbar menus follow the same rules as the visible calendar.
+    /// A stale single-person action can never silently assign a shared plan.
+    func addFromMenu(_ kind:Kind) {
+        guard !commandsDisabled else { return }
+        if kind.isPlanned && selectedPage == .planner {
+            guard !isFamilyCalendar else { return }
+            addPlan(kind,for:person.id)
+        } else { new(kind) }
+    }
+
+    func addPlan(_ kind:Kind, for owner:UUID, calendar:Calendar = .current) {
+        guard kind.isPlanned, !commandsDisabled, library.person(owner)?.archived == false,
+              owner == person.id || isFamilyCalendar else { return }
+        let time = calendarView.newItemDate(now:now, calendar:calendar)
+        if owner == person.id {
+            new(kind,date:time)
+        } else {
+            let row = Record(kind,person:owner,date:time)
+            choose(owner,page:.planner,panel:.edit(row))
+        }
     }
 }
