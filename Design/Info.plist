@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Mendgrove</string>
+    <key>CFBundleDisplayName</key><string>Mendgrove</string>
+    <key>CFBundleExecutable</key><string>Mendgrove</string>
+    <key>CFBundleIdentifier</key><string>app.mendgrove.familyhealth</string>
+    <key>CFBundleShortVersionString</key><string>1.2.1</string>
+    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>Mendgrove</string>
+    <key>CFBundleIconName</key><string>Mendgrove</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.healthcare-fitness</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Mendgrove library</string>
+            <key>CFBundleTypeIconFile</key><string>MendgroveLibrary.icns</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSItemContentTypes</key><array><string>app.mendgrove.health-library</string></array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>app.mendgrove.health-library</string>
+            <key>UTTypeDescription</key><string>Mendgrove library</string>
+            <key>UTTypeIcons</key>
+            <dict>
+                <key>UTTypeIconName</key><string>MendgroveLibrary</string>
+            </dict>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
+            <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mendgrove</string></array></dict>
+        </dict>
+    </array>
+</dict>
+</plist>

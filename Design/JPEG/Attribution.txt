@@ -1,0 +1,7 @@
+Mendgrove uses the libjpeg API from libjpeg-turbo to decode supported lossless
+grayscale image frames. This software is based in part on the work of the Independent JPEG Group.
+
+The library is statically linked. See LICENSE.md and README.ijg in this
+directory for copyright and license notices.
+
+https://libjpeg-turbo.org/

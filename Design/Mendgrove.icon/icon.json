@@ -1,0 +1,19 @@
+{
+  "fill": {
+    "automatic-gradient": "srgb:0.00000,0.57255,0.49020,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Heartleaf.svg",
+          "name": "Heartleaf"
+        }
+      ],
+      "name": "Mendgrove",
+      "shadow": { "kind": "neutral", "opacity": 0.36 },
+      "translucency": { "enabled": true, "value": 0.32 }
+    }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}
